@@ -1,90 +1,141 @@
-/* Best Express · maquette cliquable (données 100 % fictives)
-   Aucun serveur : l'état est gardé dans le navigateur (localStorage).
-   Les onglets ouverts dans le même navigateur se mettent à jour en direct
-   (BroadcastChannel), ce qui simule le temps réel entre les trois espaces. */
+/* Best Express · maquette cliquable de l'outil d'exploitation (données 100 % fictives)
+   Site statique, sans serveur : l'état est gardé dans le navigateur (localStorage).
+   Les onglets ouverts dans le même navigateur se mettent à jour en direct (BroadcastChannel),
+   ce qui simule le temps réel entre les espaces exploitation, client et livreur. */
 (function () {
 'use strict';
 
-var KEY = 'bx-maquette-v1';
+var KEY = 'bx-maquette-v2';
 var EMBED = /embed=1/.test(location.search);
 var bc = ('BroadcastChannel' in window) ? new BroadcastChannel('bx-maquette') : null;
+var TODAY = '15/12', TOMORROW = '16/12', TODAY_ISO = '2026-12-15';
 
 /* ---------- Référentiels fictifs ---------- */
 var CLIENTS = {
-  ls: { nom: 'Logistique Seine', contact: 'Karim', mode: 'fin de mois', tel: '06 00 00 00 01' },
-  np: { nom: 'Normandie Pharma', contact: 'Claire', mode: 'à la course', tel: '06 00 00 00 02' },
-  av: { nom: 'Atelier Vexin', contact: 'Hugo', mode: 'fin de mois', tel: '06 00 00 00 03' },
-  ch: { nom: 'Chimie Seine', contact: 'Nadia', mode: 'fin de mois', tel: '06 00 00 00 04' }
+  sf: { nom: 'Seine Fret Affrètement', contact: 'Karim', ekm: 1.75, mini: 150, gaz: true },
+  tn: { nom: 'Trans Normandie Express', contact: 'Claire', ekm: 1.90, mini: 150, gaz: false },
+  cv: { nom: 'Cargo Vallée Logistique', contact: 'Hugo', ekm: 2.30, mini: 150, gaz: true },
+  am: { nom: 'Atlantique Messagerie', contact: 'Nadia', ekm: 1.10, mini: 150, gaz: false },
+  na: { nom: 'Nord Affrètement Services', contact: 'Julie', ekm: 1.45, mini: 150, gaz: false },
+  ec: { nom: 'Express Caux Transports', contact: 'Marc', ekm: 2.10, mini: 180, gaz: true },
+  rl: { nom: 'Rouen Log Partenaires', contact: 'Sophie', ekm: 1.95, mini: 180, gaz: true },
+  pm: { nom: 'Pharma Médic Normandie', contact: 'Léa', ekm: 2.40, mini: 150, gaz: false }
 };
-var DRIVERS = {
-  pascal: { nom: 'Pascal', adr: true, note: 'gérant, seul certifié ADR' },
-  mehdi: { nom: 'Mehdi', adr: false },
-  julien: { nom: 'Julien', adr: false },
-  sofiane: { nom: 'Sofiane', adr: false },
-  yanis: { nom: 'Yanis', adr: false }
+var DRV0 = {
+  pascal: { nom: 'Pascal', adr: true, vm: '2027-06-10', carte: '2028-03-01', adrExp: '2027-02-20' },
+  mehdi: { nom: 'Mehdi', vm: '2027-09-01', carte: '2027-11-15' },
+  julien: { nom: 'Julien', vm: '2027-03-12', carte: '2026-12-31' },
+  sofiane: { nom: 'Sofiane', vm: '2027-05-30', carte: '2028-01-10' },
+  yanis: { nom: 'Yanis', vm: '2027-01-05', carte: '2027-08-22' },
+  thomas: { nom: 'Thomas', vm: '2027-10-02', carte: '2028-06-30' },
+  nicolas: { nom: 'Nicolas', vm: '2027-04-18', carte: '2027-12-01' },
+  samir: { nom: 'Samir', vm: '2027-07-07', carte: '2028-02-14' }
 };
-var VEH = {
-  v1: { nom: 'Fourgon 12 m³', immat: 'AB-123-CD', type: 'T1', frigo: false },
-  v2: { nom: 'Camion 20 m³ hayon', immat: 'EF-456-GH', type: 'T2', frigo: false },
-  v3: { nom: 'Camion 20 m³ hayon', immat: 'IJ-789-KL', type: 'T2', frigo: false },
-  v4: { nom: 'Frigorifique 20 m³', immat: 'MN-012-OP', type: 'FR', frigo: true },
-  v5: { nom: 'Fourgon 12 m³', immat: 'QR-345-ST', type: 'T1', frigo: false }
+var VEH0 = {
+  v1: { nom: 'Fourgon 12 m³', immat: 'AB-123-CD', type: 'T1', ct: '2027-04-02', chrono: null },
+  v2: { nom: 'Porteur 20 m³ hayon', immat: 'EF-456-GH', type: 'T2', ct: '2026-12-28', chrono: '2027-08-15' },
+  v3: { nom: 'Porteur 20 m³ hayon', immat: 'IJ-789-KL', type: 'T2', ct: '2027-06-20', chrono: '2027-03-01' },
+  v4: { nom: 'Frigorifique 20 m³', immat: 'MN-012-OP', type: 'FR', frigo: true, ct: '2027-02-11', chrono: '2026-12-10' },
+  v5: { nom: 'Porteur 20 m³ hayon ADR', immat: 'QR-345-ST', type: 'T2', adr: true, ct: '2027-05-05', chrono: '2027-09-30' },
+  v6: { nom: 'Fourgon 12 m³', immat: 'UV-678-WX', type: 'T1', ct: '2027-01-08', chrono: null },
+  v7: { nom: 'Porteur 20 m³ hayon', immat: 'YZ-901-AB', type: 'T2', ct: '2027-07-19', chrono: '2027-11-02' },
+  v8: { nom: 'Porteur 20 m³ hayon', immat: 'CD-234-EF', type: 'T2', ct: '2027-03-27', chrono: '2027-01-20' }
 };
+var DRIVERS, VEH;
 
 function defaultParams() {
   return {
-    gasoil: 1.75, vitesse: 60, manut: 1, chauffeur: 28, fixe: 9, structure: 12, marge: 20,
-    adr: 30, urgence: 20, franchise: 30, attente: 5,
-    km: { T1: 0.24, T2: 0.32, FR: 0.40 }, grille: { T1: 1.6, T2: 1.9, FR: 2.4 }, mini: 150
+    gasoil: 1.75, gasoilRef: 1.55, partCarb: 30, vitesse: 65, manut: 1, chauffeur: 28, fixe: 9, structure: 12, marge: 20,
+    adr: 40, urgence: 30, franchise: 30, attente: 10,
+    km: { T1: 0.24, T2: 0.34, FR: 0.42 }
   };
 }
 
 /* ---------- État initial ---------- */
 function initialState() {
   var c = [];
-  function add(o) { c.push(Object.assign({ docs: {}, wait: 0, reserve: '', bill: null, log: [] }, o)); }
-  // Journée du lundi 14/12 : tournée T1 de Mehdi, 2 clients regroupés dans le même camion
-  add({ id: 'LS-4471', cli: 'ls', date: '14/12', from: 'Port de Rouen, terminal Nord', to: 'Évreux, ZI n°2, quai B', goods: '6 palettes', veh: 'v2', drv: 'mehdi', slot: '7h00 – 7h30', eta: '9h15', limit: 'avant 10h00', km: 123, price: 260, st: 'planifiee', tour: 'T1', ord: 1 });
-  add({ id: 'NP-208', cli: 'np', date: '14/12', from: 'Port de Rouen, terminal Nord', to: 'Vernon, parc des Douers', goods: '4 palettes', veh: 'v2', drv: 'mehdi', slot: '7h00 – 7h30', eta: '11h00', limit: 'avant 11h30', km: 48, price: 190, st: 'planifiee', tour: 'T1', ord: 2 });
-  add({ id: 'AV-090', cli: 'av', date: '14/12', from: 'Le Petit-Quevilly, entrepôt Vexin', to: 'Gisors, rue des Artisans', goods: '3 colis · 120 kg', veh: 'v1', drv: 'julien', slot: '6h30 – 7h00', eta: '8h10', limit: 'avant 9h00', km: 140, price: 245, st: 'livree', bill: 'a_controler', docs: { cmr: true, photo: true, sign: true }, wait: 0, delivered: '8h05' });
-  // Courses passées à facturer
-  add({ id: 'LS-4466', cli: 'ls', date: '11/12', from: 'Port de Rouen', to: 'Louviers, ZA du Bec', goods: '8 palettes', veh: 'v3', drv: 'mehdi', slot: '7h00', eta: '8h30', km: 72, price: 210, st: 'livree', bill: 'a_controler', docs: { cmr: true, photo: true, sign: true }, wait: 45, delivered: '8h41' });
-  add({ id: 'NP-205', cli: 'np', date: '11/12', from: 'Grand-Quevilly, dépôt', to: 'Le Havre, port 2000', goods: '5 palettes +2/+8 °C', veh: 'v4', drv: 'sofiane', slot: '6h30', eta: '8h00', km: 180, price: 340, st: 'livree', bill: 'bloquee', docs: { cmr: false, photo: true, sign: false }, wait: 0, delivered: '7h56' });
-  add({ id: 'AV-088', cli: 'av', date: '12/12', from: 'Gisors', to: 'Rouen, rive gauche', goods: '2 palettes', veh: 'v1', drv: 'julien', slot: '9h00', eta: '10h15', km: 130, price: 230, st: 'livree', bill: 'a_controler', docs: { cmr: true, photo: true, sign: true }, wait: 0, reserve: '1 carton enfoncé, accepté', delivered: '10h20' });
-  add({ id: 'NP-201', cli: 'np', date: '09/12', from: 'Grand-Quevilly, dépôt', to: 'Dieppe, ZI Rouxmesnil', goods: '3 palettes +2/+8 °C', veh: 'v4', drv: 'sofiane', slot: '7h00', eta: '8h30', km: 130, price: 280, st: 'livree', bill: 'prete', docs: { cmr: true, photo: true, sign: true }, delivered: '8h22' });
-  add({ id: 'LS-4459', cli: 'ls', date: '08/12', from: 'Port de Rouen', to: 'Évreux, ZI n°2', goods: '6 palettes', veh: 'v2', drv: 'mehdi', slot: '7h00', eta: '9h15', km: 123, price: 260, st: 'livree', bill: 'prete', docs: { cmr: true, photo: true, sign: true }, delivered: '9h09' });
-  add({ id: 'LS-4462', cli: 'ls', date: '09/12', from: 'Port de Rouen', to: 'Bernay', goods: '5 palettes', veh: 'v3', drv: 'yanis', slot: '8h00', eta: '9h30', km: 110, price: 240, st: 'livree', bill: 'prete', docs: { cmr: true, photo: true, sign: true }, delivered: '9h26' });
-  // Planning de demain (mardi 15/12) : confirmées, à affecter
+  function add(o) { c.push(Object.assign({ docs: {}, wait: 0, waitLog: [], reserve: '', bill: null, date: TODAY }, o)); }
+  var OK = function () { return { cmr: true, photo: true, sign: true }; };
+  // ---- Aujourd'hui, mardi 15/12 : 13 courses
+  add({ id: 'SF-5521', cli: 'sf', from: 'Grand-Quevilly, dépôt', to: 'Caen, port', goods: '12 palettes', veh: 'v8', drv: 'julien', slot: '5h30', eta: '8h00', limit: 'avant 8h30', km: 270, price: 470, st: 'livree', delivered: '8h20', docs: OK() });
+  add({ id: 'TN-0412', cli: 'tn', from: 'Rouen, port, hangar 7', to: 'Le Havre, terminal de France', goods: '8 palettes', veh: 'v3', drv: 'sofiane', slot: '5h45', eta: '7h45', limit: 'avant 8h00', km: 190, price: 360, st: 'livree', delivered: '8h05', docs: OK(), wait: 50, waitLog: ['7h46 → 8h36 au Havre'] });
+  add({ id: 'PM-118', cli: 'pm', from: 'Grand-Quevilly, dépôt', to: 'Amiens, plateforme santé', goods: '6 palettes +2/+8 °C', veh: 'v4', drv: 'samir', slot: '6h00', eta: '10h30', limit: 'avant 11h00', km: 260, price: 620, st: 'en_route', need: 'FR' });
+  add({ id: 'EC-T08', cli: 'ec', from: 'Elbeuf, entrepôt Caux', to: 'Louviers puis Évreux', goods: 'Tournée régulière · 14 colis', veh: 'v1', drv: 'thomas', slot: '7h00', eta: '10h00', limit: 'avant 10h30', km: 110, price: 230, st: 'sur_place', model: 'Tournée Elbeuf, Louviers, Évreux' });
+  add({ id: 'CV-3301', cli: 'cv', from: 'Le Trait, ZI', to: 'Rouen rive gauche', goods: '3 palettes', veh: 'v6', drv: 'nicolas', slot: '7h30', eta: '8h45', limit: 'avant 9h00', km: 60, price: 150, st: 'livree', delivered: '8h40', docs: OK() });
+  add({ id: 'AM-7702', cli: 'am', from: 'Grand-Quevilly, dépôt', to: 'Lisieux, ZA', goods: '10 palettes', veh: 'v7', drv: 'yanis', slot: '7h00', eta: '9h45', limit: 'avant 10h00', km: 190, price: 210, st: 'en_route' });
+  add({ id: 'RL-ADR88', cli: 'rl', from: 'Grand-Couronne, site chimique', to: 'Dieppe, port', goods: '4 fûts · UN 1263 (ADR)', veh: 'v5', drv: 'pascal', adr: true, slot: '8h00', eta: '10h40', limit: 'avant 11h00', km: 150, price: 390, st: 'chargee' });
+  add({ id: 'CV-3302', cli: 'cv', from: 'Rouen, port', to: 'Gennevilliers, port', goods: '14 palettes', veh: null, drv: null, sub: { partner: 'Transports Partenaire Vexin', cost: 300 }, slot: '9h00', eta: '12h00', limit: 'avant 13h00', km: 280, price: 560, st: 'en_route' });
+  add({ id: 'NA-2290', cli: 'na', from: 'Rouen, port', to: 'Beauvais, ZAC', goods: '9 palettes', veh: 'v6', drv: 'nicolas', slot: '13h00', eta: '15h00', limit: 'avant 16h00', km: 170, price: 250, st: 'planifiee' });
+  add({ id: 'SF-5522', cli: 'sf', from: 'Port de Rouen, terminal Nord', to: 'Évreux, ZI n°2, quai B', goods: '6 palettes', veh: 'v2', drv: 'mehdi', slot: '9h45 – 10h15', eta: '11h45', limit: 'avant 12h00', km: 123, price: 240, st: 'planifiee', tour: 'T4', ord: 1 });
+  add({ id: 'TN-0413', cli: 'tn', from: 'Port de Rouen, terminal Nord', to: 'Vernon, parc des Douers', goods: '4 palettes', veh: 'v2', drv: 'mehdi', slot: '9h45 – 10h15', eta: '13h00', limit: 'avant 13h30', km: 60, price: 190, st: 'planifiee', tour: 'T4', ord: 2 });
+  add({ id: 'PM-119', cli: 'pm', from: 'Grand-Quevilly, dépôt', to: 'Rouen, CHU', goods: '2 palettes +2/+8 °C', veh: 'v4', drv: 'samir', slot: '15h00', eta: '15h40', limit: 'avant 16h00', km: 30, price: 150, st: 'planifiee', need: 'FR' });
+  add({ id: 'TN-0414', cli: 'tn', from: 'Le Havre, terminal de France', to: 'Rouen, port, hangar 7', goods: '7 palettes (retour chargé)', veh: 'v3', drv: 'sofiane', slot: '9h30', eta: '11h15', limit: 'avant 12h00', km: 95, price: 210, st: 'en_route' });
+  // ---- Jours précédents, côté facturation
+  add({ id: 'AM-7695', cli: 'am', date: '14/12', from: 'Grand-Quevilly, dépôt', to: 'Lisieux, ZA', goods: '9 palettes', veh: 'v7', drv: 'yanis', km: 190, price: 210, st: 'livree', delivered: '9h50', docs: OK() });
+  add({ id: 'EC-T07', cli: 'ec', date: '14/12', from: 'Elbeuf, entrepôt Caux', to: 'Louviers puis Évreux', goods: 'Tournée régulière · 12 colis', veh: 'v1', drv: 'thomas', km: 110, price: null, st: 'livree', delivered: '10h05', docs: OK(), model: 'Tournée Elbeuf, Louviers, Évreux' });
+  add({ id: 'NA-2281', cli: 'na', date: '11/12', from: 'Rouen, port', to: 'Beauvais, ZAC', goods: '8 palettes', veh: 'v8', drv: 'julien', km: 170, price: 250, st: 'livree', delivered: '14h40', docs: { cmr: false, photo: true, sign: false } });
+  add({ id: 'XX-0007', cli: null, date: '10/12', from: 'Rouen, port', to: 'Yvetot', goods: '2 palettes', veh: 'v6', drv: 'nicolas', km: 80, price: 160, st: 'livree', delivered: '11h10', docs: OK() });
+  [['SF-5512', 'sf', '08/12', 'Caen, port', 270, 470], ['SF-5515', 'sf', '09/12', 'Évreux, ZI n°2', 123, 240], ['SF-5518', 'sf', '11/12', 'Caen, port', 270, 470],
+   ['TN-0404', 'tn', '09/12', 'Le Havre, terminal de France', 190, 360], ['TN-0408', 'tn', '10/12', 'Vernon, parc des Douers', 100, 190],
+   ['CV-3295', 'cv', '10/12', 'Gennevilliers, port', 280, 560], ['PM-112', 'pm', '09/12', 'Amiens, plateforme santé', 260, 620],
+   ['AM-7688', 'am', '10/12', 'Lisieux, ZA', 190, 210], ['RL-ADR85', 'rl', '10/12', 'Dieppe, port', 150, 390]].forEach(function (x) {
+    add({ id: x[0], cli: x[1], date: x[2], from: 'Rouen, port', to: x[3], goods: 'palettes', veh: 'v3', drv: 'sofiane', km: x[4], price: x[5], st: 'livree', delivered: '10h00', docs: OK(), bill: 'prete' });
+  });
+  // ---- Planning de demain (mercredi 16/12) : 13 courses confirmées
   var P = [
-    { id: 'LS-4472', cli: 'ls', from: 'Port de Rouen', to: 'Louviers, ZA du Bec', goods: '8 palettes', need: 'T2', start: 7, dur: 2.5, km: 72, price: 210, veh: 'v2', drv: 'mehdi', why: 'Hayon requis, Mehdi connaît le site' },
-    { id: 'AV-092', cli: 'av', from: 'Louviers, ZA du Bec', to: 'Évreux, ZI n°2', goods: '2 palettes', need: 'T2', start: 9.75, dur: 1.75, km: 30, price: 150, veh: 'v2', drv: 'mehdi', why: 'Enchaîné : camion déjà à Louviers', regroup: true },
-    { id: 'NP-209', cli: 'np', from: 'Grand-Quevilly, dépôt', to: 'Le Havre, port 2000', goods: '6 palettes +2/+8 °C', need: 'FR', start: 6.5, dur: 4, km: 180, price: 340, veh: 'v4', drv: 'sofiane', why: 'Seul véhicule frigorifique' },
-    { id: 'AV-091', cli: 'av', from: 'Gisors', to: 'Rouen, rive gauche', goods: '3 colis · 120 kg', need: 'T1', start: 9, dur: 3, km: 130, price: 230, veh: 'v1', drv: 'julien', why: 'Petit volume : fourgon suffit' },
-    { id: 'CH-310', cli: 'ch', from: 'Grand-Couronne, site Chimie Seine', to: 'Dieppe, port', goods: '4 fûts ADR', need: 'T2', adr: true, start: 8, dur: 3.5, km: 150, price: 390, veh: 'v3', drv: 'pascal', why: 'ADR : Pascal seul certifié' },
-    { id: 'CH-311', cli: 'ch', from: 'Grand-Couronne, site Chimie Seine', to: 'Elbeuf, ZI', goods: '2 fûts ADR', need: 'T2', adr: true, start: 8.5, dur: 2, km: 40, price: 180, veh: 'v3', drv: 'pascal', why: 'ADR : Pascal seul certifié' }
+    ['PM-125', 'pm', 'Grand-Quevilly, dépôt', 'Amiens, plateforme santé', '6 palettes +2/+8 °C', 'FR', 6, 5, 260, 620, 'v4', 'samir', 'Seul véhicule frigorifique'],
+    ['TN-0420', 'tn', 'Rouen, port, hangar 7', 'Le Havre, terminal de France', '8 palettes', 'T2', 6.5, 3.5, 190, 360, 'v3', 'sofiane', 'Habitué du terminal'],
+    ['SF-5530', 'sf', 'Port de Rouen, terminal Nord', 'Caen, port', '12 palettes', 'T2', 7, 4.5, 270, 470, 'v2', 'mehdi', 'Hayon requis'],
+    ['EC-T09', 'ec', 'Elbeuf, entrepôt Caux', 'Louviers puis Évreux', 'Tournée régulière', 'T1', 7, 3, 110, 230, 'v1', 'thomas', 'Créée par « refaire cette course »'],
+    ['RL-ADR90', 'rl', 'Grand-Couronne, site chimique', 'Dieppe, port', '4 fûts ADR', 'T2', 8, 3.5, 150, 390, 'v5', 'pascal', 'ADR : Pascal seul certifié', true],
+    ['RL-ADR91', 'rl', 'Grand-Couronne, site chimique', 'Elbeuf, ZI', '2 fûts ADR', 'T2', 8.5, 2, 40, 180, 'v5', 'pascal', 'ADR : Pascal seul certifié', true],
+    ['CV-3310', 'cv', 'Le Trait, ZI', 'Rouen rive gauche', '3 palettes', 'T1', 9, 1.5, 60, 150, 'v6', 'nicolas', 'Petit volume, fourgon suffit'],
+    ['AM-7710', 'am', 'Grand-Quevilly, dépôt', 'Lisieux, ZA', '10 palettes', 'T2', 9, 3.5, 190, 210, 'v8', 'julien', 'Porteur libre'],
+    ['SF-5531', 'sf', 'Caen, port', 'Rouen, port', '10 palettes (retour chargé)', 'T2', 11.75, 3, 135, 260, 'v2', 'mehdi', 'Enchaîné : camion déjà à Caen', false, true],
+    ['CV-3311', 'cv', 'Rouen, port', 'Gennevilliers, port', '14 palettes', 'T2', 13, 5, 280, 560, 'v7', 'yanis', 'Porteur libre l’après-midi'],
+    ['NA-2300', 'na', 'Rouen, port', 'Beauvais, ZAC', '9 palettes', 'T2', 13, 3.5, 170, 250, 'v8', 'julien', 'Enchaîné après Lisieux'],
+    ['TN-0421', 'tn', 'Port de Rouen, terminal Nord', 'Vernon, parc des Douers', '4 palettes', 'T2', 14, 2.5, 100, 190, 'v3', 'sofiane', 'Enchaîné après Le Havre'],
+    ['PM-126', 'pm', 'Grand-Quevilly, dépôt', 'Rouen, CHU', '2 palettes +2/+8 °C', 'FR', 14, 1.5, 30, 150, 'v4', 'samir', 'Seul véhicule frigorifique']
   ];
-  P.forEach(function (p) { add(Object.assign({ date: '15/12', st: 'confirmee', plan: true }, p)); });
+  P.forEach(function (p) {
+    add({ id: p[0], cli: p[1], date: TOMORROW, from: p[2], to: p[3], goods: p[4], need: p[5], start: p[6], dur: p[7], km: p[8], price: p[9], veh: p[10], drv: p[11], why: p[12], adr: !!p[13], regroup: !!p[14], st: 'confirmee', plan: true });
+  });
+  // les courses livrées sans prix, sans CMR ou sans client sont bloquées avant facture
+  c.forEach(function (x) { if (x.st === 'livree' && x.bill !== 'prete') x.bill = billIssues(x).length ? 'bloquee' : 'a_controler'; });
 
   return {
-    v: 1,
-    clock: '06:00',
-    params: defaultParams(),
-    courses: c,
-    tourStep: 0,
-    planValidated: false,
+    v: 2, clock: '09:40', params: defaultParams(), courses: c, tourStep: 0, planValidated: false,
+    drivers: JSON.parse(JSON.stringify(DRV0)), veh: JSON.parse(JSON.stringify(VEH0)),
+    gaz: { sf: true, tn: false, cv: true, am: false, na: false, ec: true, rl: true, pm: false },
+    waitOn: null, waitStart: '', sig: {},
     requests: [
-      { id: 'DM-1', cli: 'av', canal: 'WhatsApp', at: '06:12', from: 'Gisors, rue des Artisans', to: 'Rouen, port, hangar 12', when: 'Mercredi 16/12, le matin', goods: '4 palettes', km: 140, veh: 'T2', adr: false, urg: false, st: 'nouvelle', text: 'Salut Pascal, mercredi matin 4 palettes de Gisors au port de Rouen, tu me fais un prix ?' }
+      { id: 'ML-1', cli: 'am', canal: 'Mail · PDF', at: '09:12', st: 'pdf', pdf: 'Ordre_affretement_AM-7715.pdf', from: 'Grand-Quevilly, dépôt', to: 'Alençon, ZI Nord', when: 'Jeudi 17/12, chargement 7h00', goods: '11 palettes · 6,2 t', km: 300, veh: 'T2', adr: false, urg: false, clientPrice: 290,
+        text: 'Bonjour, veuillez trouver ci-joint notre ordre d’affrètement pour jeudi. Merci de confirmer. Nadia, Atlantique Messagerie' },
+      { id: 'WA-1', cli: 'na', canal: 'WhatsApp', at: '09:31', from: 'Rouen, port, hangar 12', to: 'Rennes, ZI Sud-Est', when: 'Jeudi 17/12, le matin', goods: '8 palettes', km: 460, veh: 'T2', adr: false, urg: false, st: 'nouvelle', express: true,
+        text: 'Salut Pascal, jeudi matin 8 palettes du port de Rouen vers Rennes. Tu peux me faire ton meilleur prix ? Mon client me met la pression.' }
+    ],
+    models: [
+      { id: 'M1', cli: 'ec', label: 'Tournée Elbeuf, Louviers, Évreux', freq: 'du lundi au vendredi', km: 110, price: 230, from: 'Elbeuf, entrepôt Caux', to: 'Louviers puis Évreux', goods: 'Tournée régulière', veh: 'T1' },
+      { id: 'M2', cli: 'sf', label: 'Port de Rouen vers Caen', freq: 'mardi et jeudi', km: 270, price: 470, from: 'Port de Rouen, terminal Nord', to: 'Caen, port', goods: '12 palettes', veh: 'T2' },
+      { id: 'M3', cli: 'pm', label: 'Navette frigo vers le CHU', freq: 'tous les jours', km: 30, price: 150, from: 'Grand-Quevilly, dépôt', to: 'Rouen, CHU', goods: '2 palettes +2/+8 °C', veh: 'FR' }
     ],
     invoices: [
-      { n: 'FA-2026-11-031', cli: 'ls', date: '30/11', ht: 1840, st: 'payee', courses: ['13 courses de novembre'] },
-      { n: 'FA-2026-11-034', cli: 'np', date: '28/11', ht: 310, st: 'payee', courses: ['NP-196'] },
-      { n: 'FA-2026-12-002', cli: 'av', date: '02/12', ht: 690, st: 'emise', courses: ['AV-081', 'AV-083', 'AV-084'], due: '01/01' }
+      { n: '2026-318', cli: 'am', date: '2026-10-31', ht: 4410, st: 'emise', relances: [{ t: 'J+30', at: '30/11' }] },
+      { n: '2026-322', cli: 'na', date: '2026-10-31', ht: 3750, st: 'emise', relances: [] },
+      { n: '2026-340', cli: 'sf', date: '2026-11-30', ht: 11280, st: 'emise', relances: [] },
+      { n: '2026-341', cli: 'tn', date: '2026-11-30', ht: 7920, st: 'payee', relances: [] },
+      { n: '2026-345', cli: 'cv', date: '2026-11-30', ht: 6720, st: 'emise', relances: [] },
+      { n: '2026-352', cli: 'pm', date: '2026-11-30', ht: 9300, st: 'payee', relances: [] },
+      { n: '2026-361', cli: 'ec', date: '2026-11-30', ht: 4830, st: 'emise', relances: [] }
     ],
-    nextInv: 5,
+    nextInv: 362, autoRelance: true,
     feed: [
-      { t: '06:05', who: 'Système', txt: 'Missions de la journée envoyées aux 3 livreurs (validées hier à 20h15).' },
-      { t: '08:05', who: 'Julien', txt: 'AV-090 livrée à Gisors. CMR signée et photos transmises à Zoé.' },
-      { t: '06:12', who: 'WhatsApp', txt: 'Nouvelle demande d’Atelier Vexin (Hugo), lue et pré-chiffrée.' }
+      { t: '09:31', who: 'WhatsApp', txt: 'Demande de Nord Affrètement Services (Rennes, 8 palettes) lue et pré-chiffrée.' },
+      { t: '09:12', who: 'Boîte mail', txt: 'Ordre d’affrètement PDF d’Atlantique Messagerie reçu dans la boîte de Pascal.' },
+      { t: '08:40', who: 'Nicolas', txt: 'CV-3301 livrée. e-CMR signée et photos transmises à Zoé.' },
+      { t: '08:20', who: 'Julien', txt: 'SF-5521 livrée à Caen. e-CMR signée transmise.' },
+      { t: '08:05', who: 'Sofiane', txt: 'TN-0412 livrée au Havre après 50 min d’attente horodatée.' },
+      { t: '05:30', who: 'Système', txt: '13 missions de la journée envoyées aux 8 livreurs (planning validé hier à 20h10).' }
     ]
   };
 }
@@ -92,7 +143,9 @@ function initialState() {
 var S;
 function load() {
   try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; }
-  if (!S || S.v !== 1) { S = initialState(); persist(); }
+  if (!S || S.v !== 2) { S = initialState(); persist(); }
+  DRIVERS = S.drivers; VEH = S.veh;
+  Object.keys(CLIENTS).forEach(function (k) { CLIENTS[k].gaz = !!S.gaz[k]; });
 }
 function persist() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 function commit(toastMsg, feedItem) {
@@ -103,63 +156,82 @@ function commit(toastMsg, feedItem) {
   if (toastMsg) toast(toastMsg);
 }
 function isDemo() { return route().space === 'demo'; }
-if (bc) bc.onmessage = function (e) { if (e.data && e.data.type === 'sync') { load(); if (!isDemo()) { render(); if (e.data.toast && route().space !== 'client') toast(e.data.toast, true); } } };
+if (bc) bc.onmessage = function (e) {
+  if (!e.data || e.data.type !== 'sync') return;
+  load(); if (isDemo()) return;
+  render();
+  // un client ne reçoit jamais les notifications internes (chaque client ne voit que sa course)
+  if (e.data.toast && route().space !== 'client') toast(e.data.toast, true);
+};
 window.addEventListener('storage', function (e) { if (e.key === KEY) { load(); if (!isDemo()) render(); } });
 
 /* ---------- Utilitaires ---------- */
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]; }); }
-function eur(n, d) { return (Math.round(n * (d ? 100 : 1)) / (d ? 100 : 1)).toLocaleString('fr-FR', { minimumFractionDigits: d ? 2 : 0, maximumFractionDigits: d ? 2 : 0 }) + ' €'; }
-function hh(h) { var H = Math.floor(h), M = Math.round((h - H) * 60); return H + 'h' + (M < 10 ? '0' : '') + M; }
+function eur(n, d) { if (n == null) return '—'; var k = d ? 100 : 1; return (Math.round(n * k) / k).toLocaleString('fr-FR', { minimumFractionDigits: d ? 2 : 0, maximumFractionDigits: d ? 2 : 0 }) + ' €'; }
+function num(n, d) { return n.toFixed(d).replace('.', ','); }
+function hh(h) { var H = Math.floor(h), M = Math.round((h - H) * 60); if (M === 60) { H++; M = 0; } return H + 'h' + (M < 10 ? '0' : '') + M; }
 function byId(id) { return S.courses.filter(function (c) { return c.id === id; })[0]; }
+function cliNom(k) { return k && CLIENTS[k] ? CLIENTS[k].nom : '⚠ client à rattacher'; }
+function drvNom(c) { return c.sub ? 'Sous-traitée' : (c.drv && DRIVERS[c.drv] ? DRIVERS[c.drv].nom : '—'); }
+function vehTxt(c) { return c.sub ? esc(c.sub.partner) : (c.veh && VEH[c.veh] ? VEH[c.veh].immat : '—'); }
+function days(iso) { return Math.round((new Date(iso + 'T12:00:00') - new Date(TODAY_ISO + 'T12:00:00')) / 86400000); }
+function frDate(iso) { if (!iso) return '—'; var p = iso.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
+function addDays(iso, n) { var d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); var m = d.getMonth() + 1, j = d.getDate(); return d.getFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (j < 10 ? '0' : '') + j; }
 function toast(m, remote) {
   var t = document.getElementById('toast'); if (!t) return;
   var d = document.createElement('div'); d.textContent = (remote ? '🔄 ' : '') + m; t.appendChild(d);
   setTimeout(function () { d.remove(); }, 4200);
 }
+function gazPct() { var p = S.params; return Math.max(0, (p.gasoil - p.gasoilRef) / p.gasoilRef * p.partCarb); }
 function costOf(km, vt, opts) {
   var p = S.params; opts = opts || {};
   var hours = km / p.vitesse + p.manut + (opts.wait || 0) / 60;
-  var route = km * p.km[vt];
+  var route = km * p.km[vt || 'T2'] * (p.gasoil / 1.75);
   var drv = hours * p.chauffeur, fixe = hours * p.fixe, adr = opts.adr ? p.adr : 0;
   var base = route + drv + fixe + adr;
   var total = base * (1 + p.structure / 100);
-  var grille = Math.max(p.mini, km * p.grille[vt]) + (opts.urg ? p.urgence : 0) + (opts.adr ? p.adr : 0);
-  return { hours: hours, route: route, drv: drv, fixe: fixe, adr: adr, struct: base * p.structure / 100, total: total, plancher: total, conseil: total / (1 - p.marge / 100), grille: grille };
+  return { hours: hours, route: route, drv: drv, fixe: fixe, adr: adr, struct: base * p.structure / 100, total: total, conseil: total / (1 - p.marge / 100) };
 }
-function vtOf(c) { return VEH[c.veh] ? VEH[c.veh].type : (c.need || 'T2'); }
-function courseCost(c) { return costOf(c.km, vtOf(c), { adr: c.adr, wait: c.wait }).total; }
+function gridPrice(cli, km, opts) {
+  var g = CLIENTS[cli], p = S.params; opts = opts || {};
+  var base = Math.max(g.mini, km * g.ekm);
+  var gaz = g.gaz ? base * gazPct() / 100 : 0;
+  return { base: base, gaz: gaz, adr: opts.adr ? p.adr : 0, urg: opts.urg ? p.urgence : 0, total: base + gaz + (opts.adr ? p.adr : 0) + (opts.urg ? p.urgence : 0) };
+}
+function vtOf(c) { return c.veh && VEH[c.veh] ? VEH[c.veh].type : (c.need || 'T2'); }
+function courseCost(c) { return c.sub ? c.sub.cost : costOf(c.km, vtOf(c), { adr: c.adr, wait: c.wait }).total; }
 function waitFee(c) { var p = S.params; return c.wait > p.franchise ? Math.ceil((c.wait - p.franchise) / 15) * p.attente : 0; }
+function billIssues(c) {
+  var out = [];
+  if (c.price == null) out.push('Prix manquant');
+  if (!c.docs || !c.docs.cmr) out.push('CMR manquante');
+  if (!c.cli) out.push('Client à facturer manquant');
+  return out;
+}
+function marginOf(c) { return c.price == null ? null : c.price + waitFee(c) - courseCost(c); }
 
 var ST = {
-  demande: ['Demande reçue', 'st-gris'], proposee: ['Proposition envoyée', 'st-or'], confirmee: ['Confirmée', 'st-ciel'],
-  planifiee: ['Planifiée', 'st-ciel'], au_chargement: ['Au chargement', 'st-or'], chargee: ['Chargée', 'st-or'],
-  en_route: ['En route vers la livraison', 'st-or'], sur_place: ['Sur le lieu de livraison', 'st-or'], livree: ['Livrée', 'st-vert']
+  confirmee: ['Confirmée', 'st-ciel'], planifiee: ['Planifiée', 'st-ciel'], au_chargement: ['Au chargement', 'st-or'], chargee: ['Chargée', 'st-or'],
+  en_route: ['En route', 'st-or'], sur_place: ['Sur place', 'st-or'], livree: ['Livrée', 'st-vert']
 };
-var BILL = {
-  a_controler: ['À contrôler', 'st-or'], bloquee: ['Document manquant', 'st-bord'], prete: ['Prête à facturer', 'st-ciel'],
-  facturee: ['Facturée', 'st-vert'], payee: ['Payée', 'st-vert']
-};
+var BILL = { a_controler: ['À contrôler', 'st-or'], bloquee: ['Bloquée', 'st-bord'], prete: ['Prête à facturer', 'st-ciel'], facturee: ['Facturée', 'st-vert'] };
 function pill(map, k) { var v = map[k] || [k, 'st-gris']; return '<span class="pill ' + v[1] + '">' + esc(v[0]) + '</span>'; }
 
 function docSvg(kind, ok) {
-  if (kind === 'cmr') return '<svg width="54" height="70" viewBox="0 0 54 70" aria-hidden="true"><rect x="5" y="5" width="44" height="60" fill="#fff" stroke="#9aa4ae"/><text x="9" y="15" font-size="8" font-weight="700" fill="#9D2015">CMR</text>' + [22, 28, 34, 40].map(function (y) { return '<line x1="9" y1="' + y + '" x2="45" y2="' + y + '" stroke="#cfd5db" stroke-width="2"/>'; }).join('') + (ok ? '<path d="M10 56 q6 -8 10 0 t10 -2 t10 2" stroke="#1E6FA3" stroke-width="1.6" fill="none"/><circle cx="40" cy="50" r="6" fill="none" stroke="#9D2015" stroke-width="1.4"/>' : '') + '</svg>';
+  if (kind === 'cmr') return '<svg width="54" height="70" viewBox="0 0 54 70" aria-hidden="true"><rect x="5" y="5" width="44" height="60" fill="#fff" stroke="#9aa4ae"/><text x="9" y="15" font-size="8" font-weight="700" fill="#9D2015">e-CMR</text>' + [22, 28, 34, 40].map(function (y) { return '<line x1="9" y1="' + y + '" x2="45" y2="' + y + '" stroke="#cfd5db" stroke-width="2"/>'; }).join('') + (ok ? '<path d="M10 56 q6 -8 10 0 t10 -2 t10 2" stroke="#1E6FA3" stroke-width="1.6" fill="none"/>' : '') + '</svg>';
   if (kind === 'photo') return '<svg width="70" height="54" viewBox="0 0 70 54" aria-hidden="true"><rect x="1" y="1" width="68" height="52" rx="4" fill="#eaf4fb"/><rect x="10" y="22" width="22" height="20" fill="#c9a26a"/><rect x="36" y="22" width="22" height="20" fill="#b88f55"/><rect x="8" y="42" width="52" height="5" fill="#8a6a3c"/><circle cx="56" cy="11" r="5" fill="#F2B81E"/></svg>';
   return '<svg width="70" height="54" viewBox="0 0 70 54" aria-hidden="true"><rect x="1" y="1" width="68" height="52" rx="4" fill="#fff" stroke="#9aa4ae"/><path d="M10 36 q8 -14 14 0 t14 -4 t14 4 t8 -6" stroke="#1E6FA3" stroke-width="2" fill="none"/><line x1="8" y1="44" x2="62" y2="44" stroke="#cfd5db"/></svg>';
 }
 function docsBlock(c) {
   var d = c.docs || {};
-  return '<button class="doc ' + (d.cmr ? '' : 'miss') + '" data-a="viewdoc" data-id="' + c.id + '" data-k="cmr">' + docSvg('cmr', d.cmr) + (d.cmr ? 'CMR signée' : 'CMR manquante') + '</button>' +
-    '<button class="doc ' + (d.photo ? '' : 'miss') + '" data-a="viewdoc" data-id="' + c.id + '" data-k="photo">' + docSvg('photo') + (d.photo ? 'Photo livraison' : 'Pas de photo') + '</button>' +
-    '<button class="doc ' + (d.sign ? '' : 'miss') + '" data-a="viewdoc" data-id="' + c.id + '" data-k="sign">' + docSvg('sign') + (d.sign ? 'Signature' : 'Pas de signature') + '</button>';
+  return '<button class="doc ' + (d.cmr ? '' : 'miss') + '" data-a="viewcmr" data-id="' + c.id + '">' + docSvg('cmr', d.cmr) + (d.cmr ? 'e-CMR signée' : 'CMR manquante') + '</button>' +
+    '<button class="doc ' + (d.photo ? '' : 'miss') + '" data-a="viewdoc" data-id="' + c.id + '">' + docSvg('photo') + (d.photo ? 'Photo livraison' : 'Pas de photo') + '</button>' +
+    '<button class="doc ' + (d.sign ? '' : 'miss') + '" data-a="viewcmr" data-id="' + c.id + '">' + docSvg('sign') + (d.sign ? 'Signature' : 'Pas de signature') + '</button>';
 }
 
-/* ---------- Interface (non partagée) ---------- */
-var ui = { modal: '', sel: null, clientTab: 'suivi', zoeSel: {}, chiffrage: null };
-
-function route() {
-  var h = (location.hash || '#/').slice(2).split('/');
-  return { space: h[0] || '', a: h[1] || '', b: h[2] || '' };
-}
+/* ---------- Interface (non partagée entre onglets) ---------- */
+var ui = { modal: '', sel: null, chiffrage: null, prefill: null, sigData: null };
+function route() { var h = (location.hash || '#/').slice(2).split('/'); return { space: h[0] || '', a: h[1] || '', b: h[2] || '' }; }
 function go(h) { location.hash = h; }
 
 /* ---------- Rendu ---------- */
@@ -172,120 +244,163 @@ function render() {
   else if (r.space === 'livreur') html = viewDriver(r.a || 'mehdi');
   else html = viewHome();
   document.getElementById('app').innerHTML = topBar(r.space) + '<div class="wrap">' + html + '</div>' + (ui.modal ? '<div class="modal" data-a="closemodal"><div class="box" data-stop="1">' + ui.modal + '</div></div>' : '');
+  if (r.space === 'livreur') initSigPad();
 }
-
 function topBar(sp) {
   var L = [['exploitation', '🧭 Exploitation'], ['client', '🏢 Espace client'], ['livreur', '🚚 Livreur'], ['demo', '🖥️ Démo 3 écrans']];
-  return '<div class="fict">Maquette de démonstration · toutes les données sont fictives · ' +
-    '<a href="#" data-a="reset">remettre la démo à zéro</a></div>' +
+  return '<div class="fict">Maquette de démonstration · toutes les données sont fictives · <a href="#" data-a="reset">remettre la démo à zéro</a></div>' +
     '<header class="top"><div class="in"><a href="#/"><img src="logo.svg" alt="Best Express"></a>' +
     '<div class="ttl">Outil d’exploitation<small>Rapide &amp; sécurisé · maquette</small></div><nav>' +
-    L.map(function (l) { return '<a href="#/' + l[0] + '" class="' + (sp === l[0] ? 'on' : '') + '">' + l[1] + '</a>'; }).join('') +
-    '</nav></div></header>';
+    L.map(function (l) { return '<a href="#/' + l[0] + '" class="' + (sp === l[0] ? 'on' : '') + '">' + l[1] + '</a>'; }).join('') + '</nav></div></header>';
 }
 
 /* ----- Accueil ----- */
 function viewHome() {
-  return '<section class="hero"><div><h1>Une course, un seul dossier, trois espaces reliés en direct</h1>' +
-    '<p>De la demande WhatsApp à la facture : Pascal chiffre et planifie, le livreur confirme et transmet ses documents depuis son téléphone, Zoé contrôle et facture, le client suit sa course sans appeler.</p>' +
-    '<div class="row"><a class="btn p" href="#/demo">▶ Lancer la démo 3 écrans</a><a class="btn" href="#/exploitation/planning">Voir le planning du soir</a><a class="btn" href="#/exploitation/facturation">Voir la facturation</a></div></div>' +
-    '<div class="card"><h3>Le parcours d’une course</h3><ol style="margin:0;padding-left:20px;line-height:1.9">' +
-    '<li>📲 Demande reçue (WhatsApp, formulaire ou mail)</li><li>💶 Chiffrage : coût, marge, prix conseillé</li><li>✅ Le client confirme</li>' +
-    '<li>🗓️ Planning du soir : livreur et camion proposés</li><li>🚚 Le livreur exécute, photographie la CMR</li><li>🔎 Zoé contrôle les documents</li><li>🧾 Facture émise, le client la retrouve dans son espace</li></ol></div></section>' +
-    '<div class="grid g4">' +
-    '<a class="space e" href="#/exploitation"><div class="ic">🧭</div><h3>Exploitation · Pascal et Zoé</h3><p class="muted">Journée en direct, demandes et chiffrage, planning du soir, facturation.</p></a>' +
-    '<a class="space c" href="#/client"><div class="ic">🏢</div><h3>Client donneur d’ordre</h3><p class="muted">Il suit sa course, retrouve CMR, photos et factures. Il ne voit que sa course.</p></a>' +
-    '<a class="space l" href="#/livreur/mehdi"><div class="ic">🚚</div><h3>Livreur</h3><p class="muted">Sa journée, une course à la fois, gros boutons, photo de la CMR.</p></a>' +
-    '<a class="space d" href="#/demo"><div class="ic">🖥️</div><h3>Démo 3 écrans</h3><p class="muted">Les trois espaces côte à côte : chaque geste du livreur se voit partout.</p></a></div>' +
-    '<p class="note">Astuce de présentation : ouvrez « Démo 3 écrans », puis touchez les gros boutons du livreur à droite. Pour recommencer, « remettre la démo à zéro » en haut.</p>';
+  var F = [
+    ['🤖', 'Lecture IA des ordres reçus par mail ou PDF', 'exploitation/demandes'],
+    ['🔁', 'Bouton « refaire cette course » pour les courses régulières', 'exploitation/demandes'],
+    ['📋', 'Grilles tarifaires par client', 'exploitation/parametres'],
+    ['⛽', 'Surcharge gazole indexée, activable par client', 'exploitation/parametres'],
+    ['✅', 'Devis accepté qui devient une course tout seul', 'exploitation/demandes'],
+    ['⏱️', 'Temps d’attente horodaté et facturé', 'livreur/mehdi'],
+    ['✍️', 'CMR électronique signée sur le téléphone', 'livreur/mehdi'],
+    ['📱', 'Application livreur gratuite : statuts, photos, incidents', 'livreur/mehdi'],
+    ['🚧', 'Alertes avant facture : sans prix, sans CMR, sans client', 'exploitation/facturation'],
+    ['🔧', 'Rappels contrôle technique, chronotachygraphe, visite médicale', 'exploitation/parc'],
+    ['📨', 'Relances automatiques des impayés à J+30 et J+45', 'exploitation/facturation']
+  ];
+  return '<section class="hero"><div><h1>Remplacer Dashdoc par un outil fait pour Best Express</h1>' +
+    '<p>Une course = un seul dossier, du message WhatsApp à la facture payée. Pascal chiffre et planifie, le livreur signe la CMR sur son téléphone, Zoé contrôle et facture, le client suit sa course sans appeler.</p>' +
+    '<div class="row"><a class="btn p" href="#/demo">▶ Lancer la démo 3 écrans</a><a class="btn" href="#/exploitation/demandes">Chiffrage express</a><a class="btn" href="#/exploitation/facturation">Facturation Zoé</a></div></div>' +
+    '<div class="card" style="border-top:5px solid var(--or)"><h3>⭐ Ce que Dashdoc ne fait pas</h3>' +
+    '<p><b>1 · Chiffrage express depuis WhatsApp.</b> La demande est lue, chiffrée et la réponse prête en moins de 5 minutes.</p>' +
+    '<p><b>2 · Prix plancher et marge avant d’accepter.</b> Chaque course affiche son coût de revient, son prix plancher et sa marge avant de dire oui.</p>' +
+    '<p class="muted" style="margin:0">Aujourd’hui, Dashdoc sert seulement à saisir après coup les CMR et les factures : ni coût, ni planning, ni appli livreur.</p></div></section>' +
+    '<h2>Les 11 fonctions reprises de Dashdoc, en plus simple</h2><div class="grid g3">' +
+    F.map(function (f, i) { return '<a class="space" style="padding:12px 14px" href="#/' + f[2] + '"><b>' + f[0] + ' ' + (i + 1) + '. ' + f[1] + '</b></a>'; }).join('') + '</div>' +
+    '<h2 style="margin-top:22px">Trois espaces reliés en direct</h2><div class="grid g4">' +
+    '<a class="space e" href="#/exploitation"><div class="ic">🧭</div><h3>Exploitation · Pascal et Zoé</h3><p class="muted">Journée en direct, demandes et chiffrage, planning du soir, facturation, parc, tableau de bord.</p></a>' +
+    '<a class="space c" href="#/client"><div class="ic">🏢</div><h3>Client donneur d’ordre</h3><p class="muted">Ses courses, ses e-CMR, ses factures. Il ne voit que sa course, même si le camion est partagé.</p></a>' +
+    '<a class="space l" href="#/livreur/mehdi"><div class="ic">🚚</div><h3>Livreur</h3><p class="muted">Une course à la fois, attente horodatée, CMR signée sur l’écran.</p></a>' +
+    '<a class="space d" href="#/demo"><div class="ic">🖥️</div><h3>Démo 3 écrans</h3><p class="muted">Chaque geste du livreur se voit partout, en direct.</p></a></div>' +
+    '<p class="note">Pour présenter : « Démo 3 écrans », puis les gros boutons du livreur à droite. « Remettre la démo à zéro » en haut pour recommencer.</p>';
 }
 
 /* ----- Exploitation ----- */
 function viewExploit(tab) {
-  var nReq = S.requests.filter(function (r) { return r.st === 'nouvelle'; }).length;
+  var nReq = S.requests.filter(function (r) { return r.st === 'nouvelle' || r.st === 'pdf'; }).length;
   var nBill = S.courses.filter(function (c) { return c.bill === 'a_controler' || c.bill === 'bloquee'; }).length;
-  var T = [['jour', '📍 Aujourd’hui', 0], ['demandes', '📲 Demandes et chiffrage', nReq], ['planning', '🗓️ Planning du soir', 0], ['facturation', '🧾 Facturation · Zoé', nBill], ['parametres', '⚙️ Paramètres', 0]];
-  var h = '<div class="row"><h1 style="margin:0">Exploitation</h1><span class="pill st-bord">Pascal + Zoé</span><span class="sp"></span><span class="muted">Lundi 14 décembre · ' + S.clock + '</span></div>';
+  var nParc = parcAlerts().filter(function (a) { return a.lvl === 'r'; }).length;
+  var T = [['jour', '📍 Aujourd’hui', 0], ['demandes', '📲 Demandes et chiffrage', nReq], ['planning', '🗓️ Planning du soir', 0], ['facturation', '🧾 Facturation · Zoé', nBill], ['parc', '🔧 Parc et échéances', nParc], ['tableau', '📊 Tableau de bord', 0], ['parametres', '⚙️ Grilles et paramètres', 0]];
+  var h = '<div class="row"><h1 style="margin:0">Exploitation</h1><span class="pill st-bord">Pascal + Zoé</span><span class="sp"></span><span class="muted">Mardi 15 décembre · ' + S.clock + '</span></div>';
   h += '<div class="tabs">' + T.map(function (t) { return '<button data-a="go" data-h="#/exploitation/' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + (t[2] ? '<span class="n">' + t[2] + '</span>' : '') + '</button>'; }).join('') + '</div>';
-  if (tab === 'jour') h += exToday();
-  else if (tab === 'demandes') h += exRequests();
-  else if (tab === 'planning') h += exPlanning();
-  else if (tab === 'facturation') h += exBilling();
-  else if (tab === 'parametres') h += exParams();
+  h += ({ jour: exToday, demandes: exRequests, planning: exPlanning, facturation: exBilling, parc: exParc, tableau: exDash, parametres: exParams }[tab] || exToday)();
   return h;
 }
 
 function exToday() {
-  var today = S.courses.filter(function (c) { return c.date === '14/12'; });
+  var today = S.courses.filter(function (c) { return c.date === TODAY; });
   var done = today.filter(function (c) { return c.st === 'livree'; }).length;
   var run = today.filter(function (c) { return ['au_chargement', 'chargee', 'en_route', 'sur_place'].indexOf(c.st) >= 0; }).length;
-  var marge = today.reduce(function (s, c) { return s + c.price + waitFee(c) - courseCost(c); }, 0);
+  var ca = today.reduce(function (s, c) { return s + (c.price || 0) + waitFee(c); }, 0);
+  var marge = today.reduce(function (s, c) { return s + (marginOf(c) || 0); }, 0);
   var h = '<div class="grid g4">' +
     '<div class="card kpi b"><div class="v">' + today.length + '</div><div class="l">courses aujourd’hui</div></div>' +
-    '<div class="card kpi o"><div class="v">' + run + '</div><div class="l">en cours</div></div>' +
-    '<div class="card kpi g"><div class="v">' + done + '</div><div class="l">livrées</div></div>' +
-    '<div class="card kpi c"><div class="v">' + eur(marge) + '</div><div class="l">marge prévue du jour</div></div></div>';
-  h += '<div class="grid g2" style="margin-top:14px;grid-template-columns:2fr 1fr"><div class="card"><h3>Courses du jour, en direct</h3><div class="tscroll"><table><tr><th>Course</th><th>Client</th><th class="hide-e">Trajet</th><th>Livreur · véhicule</th><th>Arrivée</th><th>Statut</th><th>Marge</th></tr>' +
+    '<div class="card kpi o"><div class="v">' + run + ' / ' + done + '</div><div class="l">en cours / livrées</div></div>' +
+    '<div class="card kpi c"><div class="v">' + eur(ca) + '</div><div class="l">chiffre d’affaires du jour (HT)</div></div>' +
+    '<div class="card kpi g"><div class="v">' + eur(marge) + '</div><div class="l">marge prévue du jour</div></div></div>';
+  h += '<div class="grid g2" style="margin-top:14px;grid-template-columns:2fr 1fr"><div class="card"><h3>Courses du jour, en direct</h3><div class="tscroll"><table><tr><th>Course</th><th>Client</th><th class="hide-e">Trajet</th><th>Livreur</th><th>Arrivée</th><th>Statut</th><th>Marge</th></tr>' +
     today.map(function (c) {
-      var m = c.price + waitFee(c) - courseCost(c);
-      return '<tr><td><b>' + c.id + '</b>' + (c.tour ? '<br><small>tournée ' + c.tour + ' · arrêt ' + c.ord + '</small>' : '') + '</td><td>' + CLIENTS[c.cli].nom + '</td><td class="hide-e">' + esc(c.from) + '<br>→ ' + esc(c.to) + '</td><td>' + DRIVERS[c.drv].nom + '<br><small>' + VEH[c.veh].immat + '</small></td><td>' + (c.delivered ? '✅ ' + c.delivered : c.eta) + '</td><td>' + pill(ST, c.st) + (c.wait ? '<br><small>attente ' + c.wait + ' min</small>' : '') + '</td><td>' + eur(m) + '</td></tr>';
+      var m = marginOf(c);
+      return '<tr><td><b>' + c.id + '</b>' + (c.tour ? '<br><small>tournée ' + c.tour + ' · arrêt ' + c.ord + '</small>' : '') + (c.adr ? ' <span class="pill st-bord">ADR</span>' : '') + (c.need === 'FR' ? ' <span class="pill st-ciel">❄</span>' : '') + '</td><td>' + cliNom(c.cli) + '</td><td class="hide-e">' + esc(c.from) + '<br>→ ' + esc(c.to) + '</td><td>' + drvNom(c) + '<br><small>' + vehTxt(c) + '</small></td><td>' + (c.delivered ? '✅ ' + c.delivered : c.eta) + '</td><td>' + pill(ST, c.st) + (c.wait ? '<br><small>⏱️ ' + c.wait + ' min</small>' : '') + '</td><td style="color:' + (m < 0 ? 'var(--bord)' : 'inherit') + ';font-weight:' + (m < 0 ? 700 : 400) + '">' + eur(m) + '</td></tr>';
     }).join('') + '</table></div>' +
-    '<div class="lock" style="margin-top:10px">🔒 Tournée T1 : Logistique Seine et Normandie Pharma partagent le camion EF-456-GH. Visible ici seulement : chaque client voit sa course comme s’il était seul (pas de carte en direct, pas d’autres arrêts, heure calculée pour son seul arrêt).</div></div>' +
+    '<div class="lock" style="margin-top:10px">🔒 Tournée T4 : Seine Fret et Trans Normandie partagent le camion EF-456-GH. Visible ici seulement : chaque client voit sa course comme s’il était seul.</div>' +
+    '<div class="alert o">⚠️ AM-7702 (Atlantique Messagerie) est payée 1,10 €/km : sous le prix plancher. Voir le tableau de bord.</div></div>' +
     '<div class="card"><h3>Fil de l’activité</h3><ul class="feed">' + S.feed.map(function (f) { return '<li><span class="t">' + f.t + '</span><span><b>' + esc(f.who) + '</b> · ' + esc(f.txt) + '</span></li>'; }).join('') + '</ul></div></div>';
   return h;
 }
 
+/* Demandes : WhatsApp express, ordre PDF lu par l'IA, formulaire, courses régulières */
+function minsSince(at) { var a = at.split(':'), b = S.clock.split(':'); return Math.max(1, (+b[0] * 60 + +b[1]) - (+a[0] * 60 + +a[1])); }
 function exRequests() {
-  var p = S.params;
   var list = S.requests.slice().reverse();
-  var h = '<div class="grid g2" style="grid-template-columns:1fr 1.4fr"><div>';
-  if (!list.length) h += '<div class="card muted">Aucune demande. Créez-en une depuis l’espace client (« Demander une course »).</div>';
+  var h = '<div class="alert b">⭐ <span>Ce que Dashdoc ne fait pas : la demande WhatsApp est lue et chiffrée, avec <b>prix plancher et marge avant d’accepter</b>. Les ordres reçus par mail ou PDF sont lus par l’IA, la course arrive pré-remplie.</span></div>';
+  h += '<div class="grid g2" style="grid-template-columns:1fr 1.35fr"><div>';
   list.forEach(function (r) {
-    var stp = { nouvelle: ['Nouvelle', 'st-bord'], proposee: ['Proposition envoyée', 'st-or'], acceptee: ['Acceptée par le client', 'st-vert'] }[r.st];
-    h += '<div class="card" style="margin-bottom:10px;' + (ui.chiffrage === r.id ? 'border:2px solid var(--bord)' : '') + '"><div class="row"><b>' + CLIENTS[r.cli].nom + '</b><span class="pill st-gris">' + r.canal + ' · ' + r.at + '</span><span class="sp"></span><span class="pill ' + stp[1] + '">' + stp[0] + '</span></div>' +
-      (r.text ? '<div class="msg" style="margin:8px 0">' + esc(r.text) + '</div>' : '') +
-      '<div style="font-size:14px">📦 ' + esc(r.goods) + ' · 🕒 ' + esc(r.when) + '<br>⬆ ' + esc(r.from) + '<br>⬇ ' + esc(r.to) + '</div>' +
-      '<div class="row" style="margin-top:8px"><button class="btn s p" data-a="chiffrer" data-id="' + r.id + '">Chiffrer</button>' + (r.st === 'proposee' ? '<small class="muted">en attente de la réponse du client</small>' : '') + '</div></div>';
+    var stp = { nouvelle: ['Nouvelle', 'st-bord'], pdf: ['PDF à lire', 'st-bord'], lu: ['Lu par l’IA', 'st-or'], proposee: ['Proposition envoyée', 'st-or'], acceptee: ['Course créée', 'st-vert'], refusee: ['Refusée', 'st-gris'] }[r.st];
+    var icon = r.canal === 'WhatsApp' ? '💬' : r.canal.indexOf('Mail') === 0 ? '📧' : '📝';
+    h += '<div class="card" style="margin-bottom:10px;' + (ui.chiffrage === r.id ? 'border:2px solid var(--bord)' : '') + '"><div class="row"><b>' + icon + ' ' + cliNom(r.cli) + '</b><span class="pill st-gris">' + r.canal + ' · ' + r.at + '</span><span class="sp"></span><span class="pill ' + stp[1] + '">' + stp[0] + '</span></div>' +
+      (r.text ? '<div class="msg ' + (r.canal === 'WhatsApp' ? '' : 'mail') + '" style="margin:8px 0">' + esc(r.text) + (r.pdf ? '\n📎 ' + esc(r.pdf) : '') + '</div>' : '') +
+      (r.st !== 'pdf' ? '<div style="font-size:14px">📦 ' + esc(r.goods) + ' · 🕒 ' + esc(r.when) + '<br>⬆ ' + esc(r.from) + '<br>⬇ ' + esc(r.to) + '</div>' : '') +
+      '<div class="row" style="margin-top:8px">' + (r.st === 'pdf' ? '<button class="btn s p" data-a="chiffrer" data-id="' + r.id + '">🤖 Lire l’ordre avec l’IA</button>' : '<button class="btn s p" data-a="chiffrer" data-id="' + r.id + '">' + (r.express ? '⚡ Chiffrage express' : 'Ouvrir le chiffrage') + '</button>') + (r.express && r.st === 'nouvelle' ? '<small class="muted">reçue il y a ' + minsSince(r.at) + ' min · objectif : moins de 5 min</small>' : '') + '</div></div>';
   });
+  h += '<div class="card"><h3>🔁 Courses régulières</h3><p class="muted" style="margin-top:0">Une course déjà faite se refait en un geste pour demain : mêmes adresses, même prix.</p><table>' +
+    S.models.map(function (m) { return '<tr><td><b>' + esc(m.label) + '</b><br><small>' + cliNom(m.cli) + ' · ' + m.freq + ' · ' + eur(m.price) + ' HT</small></td><td style="text-align:right"><button class="btn s" data-a="redo" data-id="' + m.id + '">Refaire pour demain</button></td></tr>'; }).join('') + '</table></div>';
   h += '</div><div>';
-  var r = S.requests.filter(function (x) { return x.id === ui.chiffrage; })[0] || list[0];
-  if (r) {
-    var k = costOf(r.km, r.veh, { adr: r.adr, urg: r.urg });
-    if (r.price == null) r.price = Math.round(k.conseil / 5) * 5;
-    var m = r.price - k.total, pct = m / r.price * 100;
-    var verdict = m < 0 ? ['À perte', 'st-bord'] : pct < p.marge ? ['Marge faible', 'st-or'] : ['Rentable', 'st-vert'];
-    h += '<div class="card"><div class="row"><h3 style="margin:0">Chiffrage · ' + CLIENTS[r.cli].nom + '</h3><span class="sp"></span><span class="pill ' + verdict[1] + '">' + verdict[0] + '</span></div>' +
-      '<div class="grid g3" style="margin:12px 0;gap:10px">' +
-      '<label>Véhicule<br><select data-f="req.veh" data-id="' + r.id + '"><option value="T1"' + (r.veh === 'T1' ? ' selected' : '') + '>T1 · fourgon 12 m³</option><option value="T2"' + (r.veh === 'T2' ? ' selected' : '') + '>T2 · camion 20 m³ hayon</option><option value="FR"' + (r.veh === 'FR' ? ' selected' : '') + '>Frigorifique 20 m³</option></select></label>' +
-      '<label>Km facturés (dépôt → retour)<br><select data-f="req.km" data-id="' + r.id + '">' + [40, 72, 100, 123, 140, 180, 250].map(function (v) { return '<option' + (v === r.km ? ' selected' : '') + '>' + v + '</option>'; }).join('') + '</select></label>' +
-      '<label>Options<br><label><input type="checkbox" data-f="req.adr" data-id="' + r.id + '"' + (r.adr ? ' checked' : '') + '> ADR</label> <label><input type="checkbox" data-f="req.urg" data-id="' + r.id + '"' + (r.urg ? ' checked' : '') + '> Urgence</label></label></div>' +
-      '<table><tr><td>⛽ Carburant + entretien (' + r.km + ' km)</td><td style="text-align:right">' + eur(k.route) + '</td></tr><tr><td>👤 Chauffeur (' + hh(k.hours) + ')</td><td style="text-align:right">' + eur(k.drv) + '</td></tr><tr><td>🚚 Véhicule (loyer, assurance)</td><td style="text-align:right">' + eur(k.fixe) + '</td></tr>' + (r.adr ? '<tr><td>☢️ Surcoût ADR</td><td style="text-align:right">' + eur(k.adr) + '</td></tr>' : '') + '<tr><td>🏢 Frais de structure (' + p.structure + ' %)</td><td style="text-align:right">' + eur(k.struct) + '</td></tr><tr><th>Coût de revient</th><th style="text-align:right">' + eur(k.total) + '</th></tr></table>' +
-      '<div class="grid g3" style="margin-top:12px;gap:10px"><div class="card kpi" style="box-shadow:none"><div class="l">Prix plancher</div><div class="v" style="font-size:20px">' + eur(k.plancher) + '</div></div><div class="card kpi" style="box-shadow:none"><div class="l">Grille au km actuelle</div><div class="v" style="font-size:20px">' + eur(k.grille) + '</div></div><div class="card kpi o" style="box-shadow:none"><div class="l">Conseillé (marge ' + p.marge + ' %)</div><div class="v" style="font-size:20px">' + eur(k.conseil) + '</div></div></div>' +
-      '<div class="row" style="margin-top:14px"><b style="font-size:22px">Prix proposé : ' + eur(r.price) + ' HT</b><button class="btn s" data-a="price" data-id="' + r.id + '" data-d="-5">−5 €</button><button class="btn s" data-a="price" data-id="' + r.id + '" data-d="5">+5 €</button><button class="btn s" data-a="price" data-id="' + r.id + '" data-d="conseil">Conseillé</button><button class="btn s" data-a="price" data-id="' + r.id + '" data-d="grille">Grille</button></div>' +
-      '<p class="muted" style="margin:6px 0 12px">Marge ' + eur(m) + ' (' + Math.round(pct) + ' %)</p>' +
-      '<div class="msg">Bonjour ' + CLIENTS[r.cli].contact + ', voici notre proposition pour ' + esc(r.when.toLowerCase()) + ' :\n🚚 ' + { T1: 'Fourgon 12 m³', T2: 'Camion 20 m³ avec hayon', FR: 'Frigorifique 20 m³' }[r.veh] + '\n📦 ' + esc(r.goods) + ' · ' + esc(r.from) + ' → ' + esc(r.to) + '\n💶 ' + eur(r.price) + ' HT, attente incluse 30 min\nPour accepter : votre espace Best Express ou répondez « OK ».\nPascal · Best Express</div>' +
-      '<div class="row" style="margin-top:12px">' + (r.st === 'nouvelle' ? '<button class="btn p" data-a="propose" data-id="' + r.id + '">Envoyer la proposition (WhatsApp + espace client)</button>' : r.st === 'proposee' ? '<button class="btn" data-a="accept" data-id="' + r.id + '">Simuler : le client répond « OK »</button>' : '<span class="pill st-vert">Acceptée · ajoutée au planning de mercredi</span>') + '</div></div>';
-  }
+  var r = S.requests.filter(function (x) { return x.id === ui.chiffrage; })[0] || list.filter(function (x) { return x.st !== 'pdf'; })[0];
+  if (r && r.st === 'pdf') h += aiPanel(r);
+  else if (r) h += quotePanel(r);
   h += '</div></div>';
   return h;
 }
+function aiPanel(r) {
+  var F = [['Client', cliNom(r.cli), 99], ['Référence de l’ordre', 'AM-7715', 98], ['Chargement', r.from + ' · jeudi 17/12, 7h00', 97], ['Livraison', r.to + ' · avant 12h00', 95], ['Marchandise', r.goods, 93], ['Véhicule demandé', 'Porteur 20 m³ avec hayon', 88], ['Prix indiqué par le client', eur(r.clientPrice) + ' HT', 99], ['Matières dangereuses', 'Non mentionné', 72]];
+  return '<div class="card"><h3>🤖 Ordre lu par l’IA · ' + esc(r.pdf) + '</h3><p class="muted" style="margin-top:0">Pascal relit et corrige d’un tap si besoin. Les champs incertains sont en orange.</p><table>' +
+    F.map(function (f) { return '<tr><td>' + f[0] + '</td><td><b>' + esc(f[1]) + '</b></td><td style="text-align:right"><span class="pill ' + (f[2] >= 90 ? 'st-vert' : 'st-or') + '">' + f[2] + ' %</span></td></tr>'; }).join('') + '</table>' +
+    '<div class="row" style="margin-top:12px"><button class="btn p" data-a="aicheck" data-id="' + r.id + '">Valider la lecture et vérifier la marge</button></div></div>';
+}
+function quotePanel(r) {
+  var p = S.params;
+  var k = costOf(r.km, r.veh, { adr: r.adr }), g = gridPrice(r.cli, r.km, { adr: r.adr, urg: r.urg });
+  if (r.price == null) r.price = r.clientPrice != null ? r.clientPrice : Math.round(g.total / 5) * 5;
+  var m = r.price - k.total, pct = m / r.price * 100;
+  var verdict = m < 0 ? ['⛔ Sous le prix plancher', 'st-bord'] : pct < p.marge ? ['⚠️ Marge faible', 'st-or'] : ['✅ Rentable', 'st-vert'];
+  var vlab = { T1: 'Fourgon 12 m³', T2: 'Porteur 20 m³ avec hayon', FR: 'Frigorifique 20 m³' };
+  var cl = CLIENTS[r.cli];
+  var act;
+  if (r.st === 'nouvelle' || r.st === 'lu') act = '<button class="btn p" data-a="propose" data-id="' + r.id + '">Envoyer la proposition (WhatsApp + lien de devis)</button>' + (m < 0 ? '<button class="btn" data-a="refuse" data-id="' + r.id + '">Refuser poliment</button>' : '');
+  else if (r.st === 'proposee') act = '<button class="btn" data-a="accept" data-id="' + r.id + '">Simuler : le client accepte le devis</button><small class="muted">ou il clique « J’accepte » dans son espace</small>';
+  else if (r.st === 'acceptee') act = '<span class="pill st-vert">Devis accepté · course ' + esc(r.course) + ' créée dans le planning</span>';
+  else act = '<span class="pill st-gris">Refusée</span>';
+  return '<div class="card"><div class="row"><h3 style="margin:0">' + (r.express ? '⚡ Chiffrage express · ' : 'Chiffrage · ') + cliNom(r.cli) + '</h3><span class="sp"></span><span class="pill ' + verdict[1] + '" style="font-size:14px">' + verdict[0] + '</span></div>' +
+    '<div class="grid g3" style="margin:12px 0;gap:10px">' +
+    '<label>Véhicule<br><select data-f="req.veh" data-id="' + r.id + '">' + ['T1', 'T2', 'FR'].map(function (v) { return '<option value="' + v + '"' + (r.veh === v ? ' selected' : '') + '>' + vlab[v] + '</option>'; }).join('') + '</select></label>' +
+    '<label>Km facturés (aller + retour dépôt)<br><select data-f="req.km" data-id="' + r.id + '">' + [60, 110, 123, 190, 270, 300, 460].map(function (v) { return '<option' + (v === r.km ? ' selected' : '') + '>' + v + '</option>'; }).join('') + '</select></label>' +
+    '<label>Options<br><label><input type="checkbox" data-f="req.adr" data-id="' + r.id + '"' + (r.adr ? ' checked' : '') + '> ADR</label> <label><input type="checkbox" data-f="req.urg" data-id="' + r.id + '"' + (r.urg ? ' checked' : '') + '> Urgence</label></label></div>' +
+    '<div class="grid g2" style="gap:12px"><div><b>Coût de revient</b><table><tr><td>⛽ Carburant et entretien</td><td style="text-align:right">' + eur(k.route) + '</td></tr><tr><td>👤 Chauffeur (' + hh(k.hours) + ')</td><td style="text-align:right">' + eur(k.drv) + '</td></tr><tr><td>🚚 Véhicule (loyer, assurance)</td><td style="text-align:right">' + eur(k.fixe) + '</td></tr>' + (r.adr ? '<tr><td>☢️ Surcoût ADR</td><td style="text-align:right">' + eur(k.adr) + '</td></tr>' : '') + '<tr><td>🏢 Structure (' + p.structure + ' %)</td><td style="text-align:right">' + eur(k.struct) + '</td></tr><tr><th>Total</th><th style="text-align:right">' + eur(k.total) + '</th></tr></table></div>' +
+    '<div><b>Grille du client</b><table><tr><td>' + num(cl.ekm, 2) + ' €/km × ' + r.km + ' km (min. ' + cl.mini + ' €)</td><td style="text-align:right">' + eur(g.base) + '</td></tr><tr><td>⛽ Surcharge gazole ' + (cl.gaz ? '(+' + num(gazPct(), 1) + ' %)' : '(non activée)') + '</td><td style="text-align:right">' + eur(g.gaz) + '</td></tr>' + (r.adr ? '<tr><td>☢️ Supplément ADR</td><td style="text-align:right">' + eur(g.adr) + '</td></tr>' : '') + (r.urg ? '<tr><td>⚡ Urgence</td><td style="text-align:right">' + eur(g.urg) + '</td></tr>' : '') + '<tr><th>Prix grille</th><th style="text-align:right">' + eur(g.total) + '</th></tr></table></div></div>' +
+    '<div class="grid g3" style="margin-top:12px;gap:10px"><div class="card kpi b" style="box-shadow:none"><div class="l">🔻 Prix plancher (marge nulle)</div><div class="v" style="font-size:20px">' + eur(k.total) + '</div></div><div class="card kpi c" style="box-shadow:none"><div class="l">📋 Prix grille du client</div><div class="v" style="font-size:20px">' + eur(g.total) + '</div></div><div class="card kpi o" style="box-shadow:none"><div class="l">🎯 Conseillé (marge ' + p.marge + ' %)</div><div class="v" style="font-size:20px">' + eur(k.conseil) + '</div></div></div>' +
+    (r.clientPrice != null ? '<div class="alert ' + (r.clientPrice < k.total ? 'r' : 'g') + '">Prix imposé par l’ordre du client : <b>' + eur(r.clientPrice) + '</b>. ' + (r.clientPrice < k.total ? 'C’est ' + eur(k.total - r.clientPrice) + ' sous le prix plancher : négocier ou refuser.' : 'Au-dessus du prix plancher.') + '</div>' : '') +
+    '<div class="row" style="margin-top:14px"><b style="font-size:22px">Prix proposé : ' + eur(r.price) + ' HT</b><button class="btn s" data-a="price" data-id="' + r.id + '" data-d="-10">−10 €</button><button class="btn s" data-a="price" data-id="' + r.id + '" data-d="10">+10 €</button><button class="btn s" data-a="price" data-id="' + r.id + '" data-d="grille">Grille</button><button class="btn s" data-a="price" data-id="' + r.id + '" data-d="conseil">Conseillé</button></div>' +
+    '<p style="margin:6px 0 12px;font-weight:700;color:' + (m < 0 ? 'var(--bord)' : 'var(--vert)') + '">Marge ' + eur(m) + ' (' + Math.round(pct) + ' %) · ' + num(r.price / r.km, 2) + ' €/km</p>' +
+    '<div class="msg">Bonjour ' + cl.contact + ', voici notre proposition pour ' + esc(r.when.toLowerCase()) + ' :\n🚚 ' + vlab[r.veh] + '\n📦 ' + esc(r.goods) + ' · ' + esc(r.from) + ' → ' + esc(r.to) + '\n💶 ' + eur(r.price) + ' HT, 30 min d’attente incluses\n✅ Pour accepter en un clic : votre lien Best Express\nPascal · Best Express</div>' +
+    '<div class="row" style="margin-top:12px">' + act + '</div></div>';
+}
 
 /* Planning du soir */
-var H0 = 6, H1 = 19;
+var H0 = 5, H1 = 20;
 function planCourses() { return S.courses.filter(function (c) { return c.plan; }); }
 function planIssues() {
   var P = planCourses(), out = [];
   P.forEach(function (c) {
+    if (c.sub) return;
+    if (!c.drv || !c.veh) { out.push({ id: c.id, lvl: 'r', txt: c.id + ' : livreur ou véhicule à choisir.' }); return; }
     if (c.adr && !DRIVERS[c.drv].adr) out.push({ id: c.id, lvl: 'r', txt: c.id + ' : matières dangereuses, ' + DRIVERS[c.drv].nom + ' n’est pas certifié ADR.' });
     if (c.need === 'FR' && !VEH[c.veh].frigo) out.push({ id: c.id, lvl: 'r', txt: c.id + ' : marchandise sous température, il faut le frigorifique.' });
     if (c.need === 'T2' && VEH[c.veh].type === 'T1') out.push({ id: c.id, lvl: 'o', txt: c.id + ' : volume ou hayon insuffisant avec un fourgon.' });
+    var v = VEH[c.veh];
+    if (v.ct && days(v.ct) < 0) out.push({ id: c.id, lvl: 'r', txt: v.immat + ' : contrôle technique dépassé.' });
+    if (c.price != null && c.price < courseCost(c)) out.push({ id: c.id, lvl: 'o', txt: c.id + ' (' + cliNom(c.cli) + ') : prix sous le plancher, perte de ' + eur(courseCost(c) - c.price) + '.' });
+  });
+  Object.keys(VEH).forEach(function (k) {
+    var v = VEH[k];
+    if (v.chrono && days(v.chrono) < 0 && P.some(function (c) { return c.veh === k; })) out.push({ lvl: 'o', txt: v.immat + ' : chronotachygraphe à étalonner (échu le ' + frDate(v.chrono) + '). À régler dans Parc et échéances.' });
   });
   for (var i = 0; i < P.length; i++) for (var j = i + 1; j < P.length; j++) {
     var a = P[i], b = P[j];
-    var over = a.start < b.start + b.dur && b.start < a.start + a.dur;
-    if (!over) continue;
-    if (a.drv === b.drv) out.push({ id: b.id, lvl: 'r', txt: DRIVERS[a.drv].nom + ' a deux courses en même temps : ' + a.id + ' et ' + b.id + '.' + (a.adr && b.adr ? ' Pascal est le seul certifié ADR : décaler une course ou la refuser.' : ''), fix: (a.adr && b.adr) ? b.id : null });
-    else if (a.veh === b.veh) out.push({ id: b.id, lvl: 'r', txt: 'Le véhicule ' + VEH[a.veh].immat + ' est pris deux fois : ' + a.id + ' et ' + b.id + '.' });
+    if (a.sub || b.sub || !(a.start < b.start + b.dur && b.start < a.start + a.dur)) continue;
+    if (a.drv && a.drv === b.drv) out.push({ id: b.id, lvl: 'r', txt: DRIVERS[a.drv].nom + ' a deux courses en même temps : ' + a.id + ' et ' + b.id + '.' + (a.adr && b.adr ? ' Pascal est le seul certifié ADR : décaler une course ou la refuser.' : ''), fix: (a.adr && b.adr) ? b.id : null });
+    else if (a.veh && a.veh === b.veh) out.push({ id: b.id, lvl: 'r', txt: 'Le véhicule ' + VEH[a.veh].immat + ' est pris deux fois : ' + a.id + ' et ' + b.id + '.' });
   }
   Object.keys(DRIVERS).forEach(function (d) {
     var mine = P.filter(function (c) { return c.drv === d; });
@@ -295,181 +410,235 @@ function planIssues() {
   });
   return out;
 }
+var COLORS = { sf: '#9D2015', tn: '#1E6FA3', cv: '#5a7d2a', am: '#b5651d', na: '#6b4fa0', ec: '#0f7c7c', rl: '#a3307a', pm: '#2f5f9e' };
 function exPlanning() {
   var P = planCourses().slice().sort(function (a, b) { return a.start - b.start; });
   var issues = planIssues(), blocking = issues.filter(function (i) { return i.lvl === 'r'; }).length;
-  var colors = { ls: '#9D2015', np: '#1E6FA3', av: '#5a7d2a', ch: '#b5651d' };
-  var h = '<div class="row"><div><h2 style="margin:0">Planning du soir · mardi 15 décembre</h2><span class="muted">' + P.length + ' courses confirmées · livreur et véhicule déjà proposés (★), Pascal ajuste et valide en 2 minutes</span></div><span class="sp"></span>' +
-    (S.planValidated ? '<span class="pill st-vert">✅ Validé à 20h15 · missions envoyées</span> <button class="btn s" data-a="planmsgs">Revoir les messages</button>' : '<button class="btn p" data-a="planvalid"' + (blocking ? ' disabled title="Résoudre les alertes rouges d’abord"' : '') + '>Valider et envoyer les missions</button>') + '</div>';
-  h += issues.length ? issues.map(function (i) { return '<div class="alert ' + i.lvl + '">' + (i.lvl === 'r' ? '⛔' : '⚠️') + ' <span class="sp">' + esc(i.txt) + '</span>' + (i.fix ? '<button class="btn s" data-a="shift" data-id="' + i.fix + '">Décaler ' + i.fix + ' à 13h00 et prévenir le client</button>' : '') + '</div>'; }).join('') : '<div class="alert g">✅ Aucun conflit : ADR, frigo, véhicules et horaires sont cohérents.</div>';
-  // Gantt par livreur
-  var scale = ''; for (var t = H0; t <= H1; t++) scale += '<span style="left:' + ((t - H0) / (H1 - H0) * 100) + '%">' + t + 'h</span>';
-  var grid = ''; for (t = H0; t <= H1; t++) grid += '<div class="grid-l" style="left:' + ((t - H0) / (H1 - H0) * 100) + '%"></div>';
+  var ca = P.reduce(function (s, c) { return s + (c.price || 0); }, 0), mg = P.reduce(function (s, c) { return s + (c.price || 0) - courseCost(c); }, 0);
+  var h = '<div class="row"><div><h2 style="margin:0">Planning du soir · mercredi 16 décembre</h2><span class="muted">' + P.length + ' courses confirmées · ' + eur(ca) + ' HT · marge prévue ' + eur(mg) + ' · livreur et véhicule déjà proposés (★)</span></div><span class="sp"></span>' +
+    (S.planValidated ? '<span class="pill st-vert">✅ Validé · missions envoyées</span> <button class="btn s" data-a="planmsgs">Revoir les messages</button>' : '<button class="btn p" data-a="planvalid"' + (blocking ? ' disabled title="Résoudre les alertes rouges d’abord"' : '') + '>Valider et envoyer les missions</button>') + '</div>';
+  h += issues.length ? issues.map(function (i) { return '<div class="alert ' + i.lvl + '">' + (i.lvl === 'r' ? '⛔' : '⚠️') + ' <span class="sp">' + esc(i.txt) + '</span>' + (i.fix ? '<button class="btn s" data-a="shift" data-id="' + i.fix + '">Décaler ' + i.fix + ' après la 1re course ADR et prévenir le client</button>' : '') + '</div>'; }).join('') : '<div class="alert g">✅ Aucun conflit : ADR, frigo, véhicules, échéances et horaires sont cohérents.</div>';
+  var scale = '', grid = '';
+  for (var t = H0; t <= H1; t++) { scale += '<span style="left:' + ((t - H0) / (H1 - H0) * 100) + '%">' + t + 'h</span>'; grid += '<div class="grid-l" style="left:' + ((t - H0) / (H1 - H0) * 100) + '%"></div>'; }
   h += '<div class="gantt" style="margin:12px 0"><div class="hrs"><div style="padding:4px 10px">Livreur</div><div class="scale">' + scale + '</div></div>' +
     Object.keys(DRIVERS).map(function (d) {
       var mine = P.filter(function (c) { return c.drv === d; });
       return '<div class="ln"><div class="who"><b>' + DRIVERS[d].nom + (DRIVERS[d].adr ? ' ☢️' : '') + '</b><small class="muted">' + (mine.length ? mine.length + ' course' + (mine.length > 1 ? 's' : '') : 'disponible') + '</small></div><div class="bar">' + grid +
-        mine.map(function (c) { return '<div class="blk' + (ui.sel === c.id ? ' sel' : '') + '" data-a="selplan" data-id="' + c.id + '" style="left:' + ((c.start - H0) / (H1 - H0) * 100) + '%;width:' + (c.dur / (H1 - H0) * 100) + '%;background:' + colors[c.cli] + '" title="' + c.id + '">' + hh(c.start) + ' ' + c.id + '<br>' + esc(c.to.split(',')[0]) + '</div>'; }).join('') + '</div></div>';
-    }).join('') + '</div>';
-  h += '<div class="row" style="font-size:12px;gap:14px">' + Object.keys(colors).map(function (k) { return '<span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:' + colors[k] + '"></span> ' + CLIENTS[k].nom + '</span>'; }).join('') + '</div>';
-  // Tableau d'affectation
+        mine.map(function (c) { return '<div class="blk' + (ui.sel === c.id ? ' sel' : '') + '" data-a="selplan" data-id="' + c.id + '" style="left:' + ((c.start - H0) / (H1 - H0) * 100) + '%;width:' + (c.dur / (H1 - H0) * 100) + '%;background:' + (COLORS[c.cli] || '#666') + '" title="' + c.id + '">' + hh(c.start) + ' ' + c.id + '<br>' + esc(c.to.split(',')[0]) + '</div>'; }).join('') + '</div></div>';
+    }).join('') + (P.some(function (c) { return c.sub; }) ? '<div class="ln"><div class="who"><b>🤝 Sous-traitance</b><small class="muted">partenaire</small></div><div class="bar">' + grid + P.filter(function (c) { return c.sub; }).map(function (c) { return '<div class="blk" style="left:' + ((c.start - H0) / (H1 - H0) * 100) + '%;width:' + (Math.min(c.dur, H1 - c.start) / (H1 - H0) * 100) + '%;background:#8a94a0">' + hh(c.start) + ' ' + c.id + '<br>' + esc(c.to.split(',')[0]) + '</div>'; }).join('') + '</div></div>' : '') + '</div>';
+  h += '<div class="row" style="font-size:12px;gap:12px">' + Object.keys(COLORS).map(function (k) { return '<span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:' + COLORS[k] + '"></span> ' + CLIENTS[k].nom + '</span>'; }).join('') + '</div>';
   h += '<div class="card" style="margin-top:12px"><div class="tscroll"><table><tr><th>Créneau</th><th>Course</th><th>Besoin</th><th>Livreur</th><th>Véhicule</th><th>Pourquoi ce choix</th><th>Marge</th></tr>' +
     P.map(function (c) {
       var bad = issues.some(function (i) { return i.id === c.id && i.lvl === 'r'; });
-      var m = c.price - courseCost(c);
-      return '<tr style="' + (ui.sel === c.id ? 'background:var(--or-l)' : '') + '"><td><b>' + hh(c.start) + '</b><br><small>fin ~' + hh(c.start + c.dur) + '</small></td><td><b>' + c.id + '</b> · ' + CLIENTS[c.cli].nom + '<br><small>' + esc(c.from) + ' → ' + esc(c.to) + '</small></td><td>' + esc(c.goods) + (c.adr ? ' <span class="pill st-bord">ADR</span>' : '') + (c.need === 'FR' ? ' <span class="pill st-ciel">❄ frigo</span>' : '') + '</td>' +
-        '<td><select data-f="plan.drv" data-id="' + c.id + '">' + Object.keys(DRIVERS).map(function (d) { return '<option value="' + d + '"' + (c.drv === d ? ' selected' : '') + '>' + (c.drv0 ? '' : '') + DRIVERS[d].nom + (DRIVERS[d].adr ? ' (ADR)' : '') + '</option>'; }).join('') + '</select></td>' +
-        '<td><select data-f="plan.veh" data-id="' + c.id + '">' + Object.keys(VEH).map(function (v) { return '<option value="' + v + '"' + (c.veh === v ? ' selected' : '') + '>' + VEH[v].nom + ' · ' + VEH[v].immat + '</option>'; }).join('') + '</select></td>' +
-        '<td>★ ' + esc(c.why) + (c.regroup ? '<br><span class="pill st-vert">Regroupement : −38 km à vide</span>' : '') + (bad ? '<br><span class="pill st-bord">à corriger</span>' : '') + '</td><td>' + eur(m) + '</td></tr>';
+      var m = (c.price || 0) - courseCost(c);
+      return '<tr style="' + (ui.sel === c.id ? 'background:var(--or-l)' : '') + '"><td><b>' + hh(c.start) + '</b><br><small>fin ~' + hh(c.start + c.dur) + '</small></td><td><b>' + c.id + '</b> · ' + cliNom(c.cli) + '<br><small>' + esc(c.from) + ' → ' + esc(c.to) + '</small></td><td>' + esc(c.goods) + (c.adr ? ' <span class="pill st-bord">ADR</span>' : '') + (c.need === 'FR' ? ' <span class="pill st-ciel">❄ frigo</span>' : '') + '</td>' +
+        '<td><select data-f="plan.drv" data-id="' + c.id + '"><option value="">à choisir</option>' + Object.keys(DRIVERS).map(function (d) { return '<option value="' + d + '"' + (c.drv === d ? ' selected' : '') + '>' + DRIVERS[d].nom + (DRIVERS[d].adr ? ' (ADR)' : '') + '</option>'; }).join('') + '<option value="sub"' + (c.sub ? ' selected' : '') + '>🤝 Sous-traiter</option></select></td>' +
+        (c.sub ? '<td><small>' + esc(c.sub.partner) + '<br>coût d’achat ' + eur(c.sub.cost) + '</small></td>' : '<td><select data-f="plan.veh" data-id="' + c.id + '"><option value="">à choisir</option>' + Object.keys(VEH).map(function (v) { return '<option value="' + v + '"' + (c.veh === v ? ' selected' : '') + '>' + VEH[v].nom + ' · ' + VEH[v].immat + '</option>'; }).join('') + '</select></td>') +
+        '<td>★ ' + esc(c.why || '') + (c.regroup ? '<br><span class="pill st-vert">Retour chargé : −135 km à vide</span>' : '') + (bad ? '<br><span class="pill st-bord">à corriger</span>' : '') + '</td><td style="color:' + (m < 0 ? 'var(--bord)' : 'inherit') + '">' + eur(m) + '</td></tr>';
     }).join('') + '</table></div>' +
-    '<p class="note">Valider envoie à chaque livreur sa mission (adresses, créneau, consignes, contact sur site) et à chaque client un rappel avec le nom du chauffeur, l’immatriculation et son créneau, rien d’autre. Les courses regroupées dans un même camion n’apparaissent jamais chez les autres clients.</p></div>';
+    '<p class="note">Valider envoie à chaque livreur sa mission (adresses, créneau, consignes) et à chaque client un rappel avec le nom du chauffeur, l’immatriculation et son créneau, rien d’autre. Les courses regroupées dans un même camion n’apparaissent jamais chez les autres clients.</p></div>';
   return h;
 }
 function planMessages() {
   var P = planCourses();
-  var h = '<h2>Messages envoyés à 20h15</h2><div class="grid g2"><div><h3>🚚 Missions des livreurs</h3>';
+  var h = '<h2>Messages envoyés à 20h10</h2><div class="grid g2"><div><h3>🚚 Missions des livreurs</h3>';
   Object.keys(DRIVERS).forEach(function (d) {
     var mine = P.filter(function (c) { return c.drv === d; }).sort(function (a, b) { return a.start - b.start; });
     if (!mine.length) return;
-    h += '<div class="msg" style="margin-bottom:8px"><b>' + DRIVERS[d].nom + '</b>, demain mardi 15/12 :\n' + mine.map(function (c, i) { return (i + 1) + '. ' + hh(c.start) + ' · ' + c.id + ' · ' + c.from + ' → ' + c.to + ' · ' + c.goods + ' · ' + VEH[c.veh].immat; }).join('\n') + '\nDépart du dépôt de Grand-Quevilly. Détails dans l’appli.</div>';
+    h += '<div class="msg" style="margin-bottom:8px"><b>' + DRIVERS[d].nom + '</b>, demain mercredi 16/12 :\n' + mine.map(function (c, i) { return (i + 1) + '. ' + hh(c.start) + ' · ' + c.id + ' · ' + c.from + ' → ' + c.to + ' · ' + (VEH[c.veh] ? VEH[c.veh].immat : ''); }).join('\n') + '</div>';
   });
   h += '</div><div><h3>🏢 Rappels aux clients</h3>';
   var byCli = {};
   P.forEach(function (c) { (byCli[c.cli] = byCli[c.cli] || []).push(c); });
   Object.keys(byCli).forEach(function (k) {
-    h += '<div class="msg mail" style="margin-bottom:8px"><b>À ' + CLIENTS[k].nom + '</b>\nBonjour ' + CLIENTS[k].contact + ', demain :\n' + byCli[k].map(function (c) { return '• ' + c.id + ' · chargement ' + hh(c.start) + ' · chauffeur ' + DRIVERS[c.drv].nom + ' · véhicule ' + VEH[c.veh].immat; }).join('\n') + '\nSuivi en direct dans votre espace Best Express.</div>';
+    h += '<div class="msg mail" style="margin-bottom:8px"><b>À ' + cliNom(k) + '</b>\nBonjour ' + CLIENTS[k].contact + ', demain :\n' + byCli[k].map(function (c) { return '• ' + c.id + ' · chargement ' + hh(c.start) + ' · ' + (c.sub ? 'chauffeur et véhicule confirmés demain matin' : DRIVERS[c.drv].nom + ' · ' + VEH[c.veh].immat); }).join('\n') + '</div>';
   });
-  h += '<div class="lock">🔒 Logistique Seine ne voit pas AV-092, chargée juste après sa course dans le même camion, et Atelier Vexin ne voit pas LS-4472.</div></div></div><div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn" data-a="closemodal">Fermer</button></div>';
+  h += '<div class="lock">🔒 Chaque client ne reçoit que ses propres courses.</div></div></div><div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn" data-a="closemodal">Fermer</button></div>';
   return h;
 }
 
 /* Facturation · Zoé */
+function lateOf(i) { return -days(addDays(i.date, 30)); }
+function nextRelance(i) {
+  if (i.st === 'payee') return null;
+  var late = lateOf(i), done = i.relances.map(function (r) { return r.t; });
+  if (late >= 15 && done.indexOf('J+45') < 0) return 'J+45';
+  if (late >= 0 && done.indexOf('J+30') < 0) return 'J+30';
+  return null;
+}
 function exBilling() {
   var C = S.courses.filter(function (c) { return c.bill; });
-  var cnt = function (k) { return C.filter(function (c) { return c.bill === k; }).length; };
-  var ctrl = C.filter(function (c) { return c.bill === 'a_controler' || c.bill === 'bloquee'; });
+  var ctrl = C.filter(function (c) { return c.bill === 'a_controler' || c.bill === 'bloquee'; }).sort(function (a, b) { return (a.bill === 'bloquee' ? 0 : 1) - (b.bill === 'bloquee' ? 0 : 1); });
   var ready = C.filter(function (c) { return c.bill === 'prete'; });
-  var month = S.invoices.filter(function (i) { return i.date.slice(3) === '12'; }).reduce(function (s, i) { return s + i.ht; }, 0);
+  var late = S.invoices.filter(function (i) { return i.st !== 'payee' && lateOf(i) > 0; });
   var h = '<div class="grid g4">' +
-    '<div class="card kpi o"><div class="v">' + cnt('a_controler') + '</div><div class="l">🔎 à contrôler (documents reçus)</div></div>' +
-    '<div class="card kpi b"><div class="v">' + cnt('bloquee') + '</div><div class="l">⛔ bloquées, document manquant</div></div>' +
-    '<div class="card kpi c"><div class="v">' + ready.length + '</div><div class="l">🧾 prêtes à facturer</div></div>' +
-    '<div class="card kpi g"><div class="v">' + eur(month) + '</div><div class="l">facturé en décembre (HT)</div></div></div>';
-  h += '<div class="alert b" style="margin-top:12px">ℹ️ Plus de saisie depuis la boîte mail de Pascal : chaque course livrée arrive ici avec la CMR signée, les photos, l’heure de livraison et l’attente relevées par le livreur. Zoé contrôle, puis facture en un clic.</div>';
-  // 1. Contrôle
-  h += '<h3 style="margin-top:18px">1 · Contrôler les documents</h3>';
+    '<div class="card kpi o"><div class="v">' + C.filter(function (c) { return c.bill === 'a_controler'; }).length + '</div><div class="l">🔎 à contrôler</div></div>' +
+    '<div class="card kpi b"><div class="v">' + C.filter(function (c) { return c.bill === 'bloquee'; }).length + '</div><div class="l">🚧 bloquées avant facture</div></div>' +
+    '<div class="card kpi c"><div class="v">' + ready.length + '</div><div class="l">🧾 prêtes pour la facture de fin de mois</div></div>' +
+    '<div class="card kpi g"><div class="v">' + eur(late.reduce(function (s, i) { return s + i.ht; }, 0)) + '</div><div class="l">📨 en retard de paiement (HT)</div></div></div>';
+  h += '<div class="alert b" style="margin-top:12px">ℹ️ <span>Fini la saisie après coup dans Dashdoc : chaque course livrée arrive ici avec l’e-CMR signée, les photos, l’heure de livraison et l’attente horodatée. Une course ne passe en facture que si <b>prix, CMR et client</b> sont là.</span></div>';
+  h += '<h3 style="margin-top:18px">1 · Contrôler</h3>';
   if (!ctrl.length) h += '<div class="card muted">Rien à contrôler. Les prochaines courses livrées arriveront ici automatiquement.</div>';
   h += '<div class="grid g2">' + ctrl.map(function (c) {
-    var fee = waitFee(c), blocked = c.bill === 'bloquee';
-    return '<div class="card" id="z-' + c.id + '"><div class="row"><b>' + c.id + '</b> · ' + CLIENTS[c.cli].nom + '<span class="sp"></span>' + pill(BILL, c.bill) + '</div>' +
-      '<div class="muted" style="font-size:13px;margin:4px 0 8px">' + c.date + ' · ' + esc(c.from) + ' → ' + esc(c.to) + ' · ' + DRIVERS[c.drv].nom + ' · livrée à ' + (c.delivered || '—') + '</div>' +
+    var fee = waitFee(c), iss = billIssues(c);
+    return '<div class="card"><div class="row"><b>' + c.id + '</b> · ' + cliNom(c.cli) + '<span class="sp"></span>' + pill(BILL, c.bill) + '</div>' +
+      '<div class="muted" style="font-size:13px;margin:4px 0 8px">' + c.date + ' · ' + esc(c.from) + ' → ' + esc(c.to) + ' · ' + drvNom(c) + ' · livrée à ' + (c.delivered || '—') + '</div>' +
+      iss.map(function (x) { return '<div class="alert r" style="margin:4px 0">🚧 ' + x + '</div>'; }).join('') +
       docsBlock(c) +
-      '<table style="margin-top:8px"><tr><td>' + (c.docs.cmr ? '✅' : '⛔') + ' CMR signée et tamponnée</td><td></td></tr>' +
-      '<tr><td>' + (c.reserve ? '⚠️ Réserve : ' + esc(c.reserve) : '✅ Aucune réserve') + '</td><td></td></tr>' +
-      '<tr><td>💶 Prix confirmé (devis = ordre du client)</td><td style="text-align:right">' + eur(c.price) + '</td></tr>' +
-      '<tr><td>⏱️ Attente sur site : ' + (c.wait || 0) + ' min (30 min incluses)</td><td style="text-align:right">' + (fee ? '+ ' + eur(fee) : '—') + '</td></tr>' +
-      '<tr><th>Montant à facturer HT</th><th style="text-align:right">' + eur(c.price + fee) + '</th></tr></table>' +
-      '<div class="row" style="margin-top:10px">' + (blocked ? '<button class="btn" data-a="relance" data-id="' + c.id + '">📲 Demander la CMR au livreur</button><small class="muted">' + DRIVERS[c.drv].nom + ' reçoit une notification</small>' : '<button class="btn g" data-a="valider" data-id="' + c.id + '">✓ Contrôlée, prête à facturer</button><button class="btn s" data-a="viewdoc" data-id="' + c.id + '" data-k="cmr">Agrandir la CMR</button>') + '</div></div>';
+      '<table style="margin-top:8px"><tr><td>' + (c.reserve ? '⚠️ Réserve : ' + esc(c.reserve) : '✅ Aucune réserve') + '</td><td></td></tr>' +
+      '<tr><td>💶 Prix de la course' + (c.model ? ' <small>(course régulière)</small>' : '') + '</td><td style="text-align:right">' + (c.price == null ? '<input type="number" placeholder="prix HT" id="px-' + c.id + '" style="width:90px;padding:4px;border:1px solid var(--ligne);border-radius:6px"> <button class="btn s" data-a="setprice" data-id="' + c.id + '">OK</button>' : eur(c.price)) + '</td></tr>' +
+      '<tr><td>⏱️ Attente horodatée : ' + (c.wait || 0) + ' min' + (c.waitLog && c.waitLog.length ? ' <small>(' + esc(c.waitLog.join(', ')) + ')</small>' : '') + '<br><small>' + S.params.franchise + ' min incluses, puis ' + S.params.attente + ' € par quart d’heure</small></td><td style="text-align:right">' + (fee ? '+ ' + eur(fee) : '—') + '</td></tr>' +
+      (!c.cli ? '<tr><td>🏢 Client à facturer</td><td style="text-align:right"><select id="cl-' + c.id + '">' + Object.keys(CLIENTS).map(function (k) { return '<option value="' + k + '">' + CLIENTS[k].nom + '</option>'; }).join('') + '</select> <button class="btn s" data-a="setcli" data-id="' + c.id + '">OK</button></td></tr>' : '') +
+      '<tr><th>Montant à facturer HT</th><th style="text-align:right">' + (c.price == null ? '—' : eur(c.price + fee)) + '</th></tr></table>' +
+      '<div class="row" style="margin-top:10px">' + (iss.indexOf('CMR manquante') >= 0 ? '<button class="btn" data-a="relance" data-id="' + c.id + '">📲 Demander la CMR à ' + drvNom(c) + '</button>' : '') + (!iss.length ? '<button class="btn g" data-a="valider" data-id="' + c.id + '">✓ Contrôlée, prête à facturer</button>' : '') + '</div></div>';
   }).join('') + '</div>';
-  // 2. Facturer
-  h += '<h3 style="margin-top:22px">2 · Facturer</h3>';
+  h += '<h3 style="margin-top:22px">2 · Facturer (facture groupée de fin de mois, échéance 30 jours)</h3>';
   var byCli = {};
   ready.forEach(function (c) { (byCli[c.cli] = byCli[c.cli] || []).push(c); });
   if (!ready.length) h += '<div class="card muted">Aucune course prête. Validez des courses à l’étape 1.</div>';
-  h += '<div class="grid g2">' + Object.keys(byCli).map(function (k) {
+  h += '<div class="grid g3">' + Object.keys(byCli).map(function (k) {
     var L = byCli[k], tot = L.reduce(function (s, c) { return s + c.price + waitFee(c); }, 0);
-    return '<div class="card"><div class="row"><b>' + CLIENTS[k].nom + '</b><span class="pill st-gris">facturation ' + CLIENTS[k].mode + '</span><span class="sp"></span><b>' + eur(tot) + ' HT</b></div><table style="margin-top:6px">' +
-      L.map(function (c) { return '<tr><td>' + c.id + ' · ' + c.date + '</td><td>' + esc(c.to.split(',')[0]) + '</td><td style="text-align:right">' + eur(c.price + waitFee(c)) + '</td></tr>'; }).join('') +
-      '</table><div class="row" style="margin-top:10px"><button class="btn p" data-a="invprev" data-cli="' + k + '">🧾 Préparer la facture (' + L.length + ' course' + (L.length > 1 ? 's' : '') + ')</button></div></div>';
+    return '<div class="card"><div class="row"><b>' + cliNom(k) + '</b><span class="sp"></span><b>' + eur(tot) + ' HT</b></div><small class="muted">' + L.map(function (c) { return c.id; }).join(', ') + '</small>' +
+      '<div class="row" style="margin-top:10px"><button class="btn p s" data-a="invprev" data-cli="' + k + '">🧾 Préparer la facture (' + L.length + ' course' + (L.length > 1 ? 's' : '') + ')</button></div></div>';
   }).join('') + '</div>';
-  // 3. Suivi
-  h += '<h3 style="margin-top:22px">3 · Suivre les règlements</h3><div class="card tscroll"><table><tr><th>Facture</th><th>Client</th><th>Date</th><th>Courses</th><th>Montant HT</th><th>Statut</th><th></th></tr>' +
+  h += '<h3 style="margin-top:22px">3 · Règlements et relances</h3><div class="card"><div class="row"><label><input type="checkbox" data-f="autorelance"' + (S.autoRelance ? ' checked' : '') + '> 📨 Relances automatiques à J+30 (échéance) et J+45</label><span class="sp"></span><small class="muted">Les règlements sont pointés depuis le relevé bancaire : sans pointage, pas de relance.</small></div><div class="tscroll"><table><tr><th>Facture</th><th>Client</th><th>Date</th><th>Montant HT</th><th>Échéance</th><th>Statut</th><th>Relances</th><th></th></tr>' +
     S.invoices.slice().reverse().map(function (i) {
-      return '<tr><td><b>' + i.n + '</b></td><td>' + CLIENTS[i.cli].nom + '</td><td>' + i.date + '</td><td><small>' + i.courses.join(', ') + '</small></td><td>' + eur(i.ht) + '</td><td>' + (i.st === 'payee' ? '<span class="pill st-vert">Payée</span>' : '<span class="pill st-or">Émise · échéance ' + (i.due || '30 j') + '</span>') + '</td><td>' + (i.st === 'emise' ? '<button class="btn s" data-a="paid" data-n="' + i.n + '">Marquer payée</button>' : '') + '</td></tr>';
-    }).join('') + '</table></div>' +
-    '<p class="note">Au démarrage, la facture part par Dashdoc (pont automatique, sans ressaisie). Ensuite, par une plateforme agréée pour la facture électronique. Le comptable récupère factures, CMR et justificatifs déjà classés.</p>';
+      var lt = lateOf(i), nr = nextRelance(i);
+      return '<tr><td><b>' + i.n + '</b></td><td>' + cliNom(i.cli) + '</td><td>' + frDate(i.date) + '</td><td>' + eur(i.ht) + '</td><td>' + frDate(addDays(i.date, 30)) + '</td><td>' + (i.st === 'payee' ? '<span class="pill st-vert">Payée</span>' : lt > 0 ? '<span class="pill st-bord">En retard de ' + lt + ' j</span>' : '<span class="pill st-or">À échoir</span>') + '</td><td><small>' + (i.relances.map(function (r) { return r.t + ' le ' + r.at; }).join('<br>') || '—') + '</small></td><td>' +
+        (nr ? '<button class="btn s p" data-a="relprev" data-n="' + i.n + '" data-t="' + nr + '">📨 Relance ' + nr + '</button> ' : '') + (i.st !== 'payee' ? '<button class="btn s" data-a="paid" data-n="' + i.n + '">Pointer le règlement</button>' : '') + '</td></tr>';
+    }).join('') + '</table></div></div>' +
+    '<p class="note">Numérotation continue reprise après la dernière facture Dashdoc (2026-361). Envoi par une plateforme agréée pour la facture électronique, choisie avec le comptable ; Dashdoc peut servir de relais le temps de la bascule.</p>';
   return h;
 }
 function invoiceHtml(cli, L, n) {
   var lines = [];
   L.forEach(function (c) {
-    lines.push([c.id + ' · ' + c.date + ' · ' + c.from + ' → ' + c.to + ' (' + c.goods + ')', c.price]);
-    if (waitFee(c)) lines.push(['Attente sur site ' + c.id + ' (' + c.wait + ' min, 30 min incluses)', waitFee(c)]);
+    var g = CLIENTS[cli].gaz ? c.price * gazPct() / (100 + gazPct()) : 0;
+    lines.push([c.id + ' · ' + c.date + ' · ' + c.from + ' → ' + c.to, c.price - g]);
+    if (g) lines.push(['   surcharge gazole indexée (+' + num(gazPct(), 1) + ' %)', g]);
+    if (waitFee(c)) lines.push(['Attente sur site ' + c.id + ' (' + c.wait + ' min, ' + S.params.franchise + ' min incluses)', waitFee(c)]);
   });
   var ht = lines.reduce(function (s, l) { return s + l[1]; }, 0);
-  return '<div class="inv"><div class="hd"><img src="logo.svg" alt="Best Express"><div style="text-align:right"><b style="font-size:18px;color:var(--bord)">FACTURE ' + n + '</b><br>Date : 14/12/2026<br>Échéance : 30 jours</div></div>' +
-    '<div class="row" style="align-items:flex-start;margin-bottom:12px"><div><b>Best Express</b><br>191 route des Docks<br>76120 Le Grand-Quevilly<br><small>SIRET [à compléter]</small></div><span class="sp"></span><div><b>' + CLIENTS[cli].nom + '</b><br>À l’attention de ' + CLIENTS[cli].contact + '<br><small>adresse fictive</small></div></div>' +
+  return '<div class="inv"><div class="hd"><img src="logo.svg" alt="Best Express"><div style="text-align:right"><b style="font-size:18px;color:var(--bord)">FACTURE ' + n + '</b><br>Date : 31/12/2026<br>Échéance : 30/01/2027</div></div>' +
+    '<div class="row" style="align-items:flex-start;margin-bottom:12px"><div><b>Best Express</b><br>191 route des Docks<br>76120 Le Grand-Quevilly<br><small>SIRET [à compléter]</small></div><span class="sp"></span><div><b>' + cliNom(cli) + '</b><br>À l’attention de ' + CLIENTS[cli].contact + '<br><small>adresse fictive</small></div></div>' +
     '<table><tr><th>Désignation</th><th style="text-align:right">Montant HT</th></tr>' + lines.map(function (l) { return '<tr><td>' + esc(l[0]) + '</td><td style="text-align:right">' + eur(l[1], 1) + '</td></tr>'; }).join('') + '</table>' +
     '<div class="tot" style="margin-top:10px"><div><span>Total HT</span><span>' + eur(ht, 1) + '</span></div><div><span>TVA 20 %</span><span>' + eur(ht * 0.2, 1) + '</span></div><div class="big"><span>Total TTC</span><span>' + eur(ht * 1.2, 1) + '</span></div></div>' +
-    '<p style="font-size:12px;color:var(--gris);margin-top:14px">📎 Joints : ' + L.length + ' CMR signée' + (L.length > 1 ? 's' : '') + ' et photos de livraison · Rapide &amp; sécurisé · votre destination, notre mission</p></div>';
+    '<p style="font-size:12px;color:var(--gris);margin-top:14px">📎 Joints : ' + L.length + ' e-CMR signée' + (L.length > 1 ? 's' : '') + ' et photos de livraison · Rapide &amp; sécurisé</p></div>';
 }
 
+/* Parc et échéances */
+function parcAlerts() {
+  var out = [];
+  Object.keys(VEH).forEach(function (k) {
+    var v = VEH[k];
+    if (v.ct) { var d = days(v.ct); if (d < 30) out.push({ lvl: d < 0 ? 'r' : 'o', what: 'Contrôle technique', who: v.immat + ' · ' + v.nom, d: d, date: v.ct, kind: 'veh', k: k, f: 'ct', n: 365 }); }
+    if (v.chrono) { var d2 = days(v.chrono); if (d2 < 30) out.push({ lvl: d2 < 0 ? 'r' : 'o', what: 'Chronotachygraphe (étalonnage)', who: v.immat + ' · ' + v.nom, d: d2, date: v.chrono, kind: 'veh', k: k, f: 'chrono', n: 730 }); }
+  });
+  Object.keys(DRIVERS).forEach(function (k) {
+    var x = DRIVERS[k];
+    [['vm', 'Visite médicale', 1825], ['carte', 'Carte conducteur', 1825], ['adrExp', 'Certificat ADR', 1825]].forEach(function (f) {
+      if (!x[f[0]]) return; var d = days(x[f[0]]); if (d < 30) out.push({ lvl: d < 0 ? 'r' : 'o', what: f[1], who: x.nom, d: d, date: x[f[0]], kind: 'drv', k: k, f: f[0], n: f[2] });
+    });
+  });
+  return out.sort(function (a, b) { return a.d - b.d; });
+}
+function datePill(iso) { var d = days(iso); return '<span class="pill ' + (d < 0 ? 'st-bord' : d < 30 ? 'st-or' : 'st-vert') + '">' + frDate(iso) + '</span>'; }
+function exParc() {
+  var A = parcAlerts();
+  var h = '<h3>🔔 Échéances à moins de 30 jours</h3>' + (A.length ? A.map(function (a) {
+    return '<div class="alert ' + a.lvl + '">' + (a.lvl === 'r' ? '⛔' : '⏰') + ' <span class="sp"><b>' + a.what + '</b> · ' + esc(a.who) + ' · ' + (a.d < 0 ? 'dépassé depuis ' + (-a.d) + ' j (' + frDate(a.date) + ')' : 'dans ' + a.d + ' j (' + frDate(a.date) + ')') + '</span><button class="btn s" data-a="parcdone" data-kind="' + a.kind + '" data-k="' + a.k + '" data-f="' + a.f + '" data-n="' + a.n + '">Fait, enregistrer</button></div>';
+  }).join('') : '<div class="alert g">✅ Aucune échéance proche.</div>') +
+    '<p class="note">Rappel automatique à Zoé et Pascal 30 jours puis 7 jours avant chaque échéance. Un véhicule au contrôle technique dépassé est bloqué dans le planning.</p>';
+  h += '<div class="grid g2" style="margin-top:14px"><div class="card"><h3>🚚 Véhicules</h3><div class="tscroll"><table><tr><th>Véhicule</th><th>Contrôle technique</th><th>Chronotachygraphe</th></tr>' +
+    Object.keys(VEH).map(function (k) { var v = VEH[k]; return '<tr><td><b>' + v.immat + '</b><br><small>' + v.nom + '</small></td><td>' + datePill(v.ct) + '</td><td>' + (v.chrono ? datePill(v.chrono) : '<small class="muted">non concerné (moins de 3,5 t)</small>') + '</td></tr>'; }).join('') + '</table></div></div>' +
+    '<div class="card"><h3>👤 Chauffeurs</h3><div class="tscroll"><table><tr><th>Chauffeur</th><th>Visite médicale</th><th>Carte conducteur</th></tr>' +
+    Object.keys(DRIVERS).map(function (k) { var x = DRIVERS[k]; return '<tr><td><b>' + x.nom + '</b>' + (x.adr ? '<br><small>ADR jusqu’au ' + frDate(x.adrExp) + '</small>' : '') + '</td><td>' + datePill(x.vm) + '</td><td>' + datePill(x.carte) + '</td></tr>'; }).join('') + '</table></div></div></div>' +
+    '<p class="note">Lot suivant : kilométrage et entretien remontés par les boîtiers OBD des camions (fournisseur à identifier).</p>';
+  return h;
+}
+
+/* Tableau de bord (rapports simplifiés) */
+var MONTH = { sf: [31, 10850, 6020], tn: [26, 7300, 3880], cv: [18, 6180, 2690], am: [22, 4620, 4200], na: [15, 3750, 2580], ec: [11, 2530, 1210], rl: [9, 3510, 1350], pm: [21, 8930, 3790] };
+function exDash() {
+  var ckm = costOf(188, 'T2').total / 188;
+  var rows = Object.keys(MONTH).map(function (k) { var m = MONTH[k]; return { k: k, n: m[0], ca: m[1], km: m[2], ekm: m[1] / m[2], marge: m[1] - m[2] * ckm }; }).sort(function (a, b) { return b.ca - a.ca; });
+  var tot = rows.reduce(function (s, r) { s.n += r.n; s.ca += r.ca; s.mg += r.marge; return s; }, { n: 0, ca: 0, mg: 0 });
+  var maxE = 3;
+  var h = '<div class="grid g4"><div class="card kpi b"><div class="v">' + tot.n + '</div><div class="l">courses du 1er au 15 décembre</div></div><div class="card kpi c"><div class="v">' + eur(tot.ca) + '</div><div class="l">chiffre d’affaires HT</div></div><div class="card kpi g"><div class="v">' + eur(tot.mg) + '</div><div class="l">marge estimée</div></div><div class="card kpi o"><div class="v">' + num(tot.n / 11, 1) + '</div><div class="l">courses par jour ouvré</div></div></div>';
+  h += '<div class="card" style="margin-top:14px"><h3>💶 Chiffre d’affaires et marge par client</h3><p class="muted" style="margin-top:0">Trait rouge : coût de revient moyen ≈ ' + num(ckm, 2) + ' €/km avec les paramètres actuels. En dessous, la course coûte plus qu’elle ne rapporte.</p><div class="tscroll"><table><tr><th>Client</th><th>Courses</th><th>CA HT</th><th style="width:38%">€ par km</th><th>Marge estimée</th></tr>' +
+    rows.map(function (r) {
+      var w = Math.min(100, r.ekm / maxE * 100), cl = ckm / maxE * 100, bad = r.ekm < ckm;
+      return '<tr><td><b>' + CLIENTS[r.k].nom + '</b></td><td>' + r.n + '</td><td>' + eur(r.ca) + '</td><td><div style="position:relative;height:18px;background:var(--gris-l);border-radius:4px"><div style="height:18px;width:' + w + '%;background:' + (bad ? 'var(--bord)' : r.ekm < ckm * 1.2 ? 'var(--or)' : 'var(--vert)') + ';border-radius:4px"></div><div style="position:absolute;top:-3px;bottom:-3px;left:' + cl + '%;width:2px;background:var(--bord)"></div></div><small>' + num(r.ekm, 2) + ' €/km</small></td><td style="color:' + (r.marge < 0 ? 'var(--bord)' : 'inherit') + ';font-weight:700">' + eur(r.marge) + '</td></tr>';
+    }).join('') + '</table></div><div class="alert o">⚠️ Atlantique Messagerie paie 1,10 €/km : ses courses sont à perte. Proposer une nouvelle grille ou refuser les courses sous le plancher.</div></div>';
+  return h;
+}
+
+/* Grilles et paramètres */
 function exParams() {
   var p = S.params;
-  function f(k, lab, unit, step) { return '<label class="card" style="box-shadow:none;padding:10px">' + lab + '<br><input type="number" step="' + (step || 1) + '" value="' + p[k] + '" data-f="param.' + k + '" style="width:110px;font:inherit;padding:6px;border:1px solid var(--ligne);border-radius:8px"> ' + unit + '</label>'; }
-  return '<div class="card"><h3>Paramètres de calcul (fictifs, modifiables)</h3><p class="muted">Changer une valeur recalcule tous les chiffrages, le planning et les marges. Dans l’outil réel, chaque changement est daté et signé, et les propositions déjà envoyées gardent leur calcul.</p><div class="grid g4">' +
-    f('gasoil', '⛽ Gasoil', '€/L', 0.01) + f('chauffeur', '👤 Chauffeur chargé', '€/h') + f('fixe', '🚚 Loyer + assurance', '€/h', 0.5) + f('structure', '🏢 Frais de structure', '%') +
-    f('marge', '🎯 Marge cible', '%') + f('vitesse', '🛣️ Vitesse moyenne', 'km/h') + f('manut', '📦 Chargement + livraison', 'h', 0.25) + f('adr', '☢️ Supplément ADR', '€') +
-    f('urgence', '⚡ Supplément urgence', '€') + f('franchise', '⏱️ Attente incluse', 'min') + f('attente', '⏱️ Attente facturée', '€ / 15 min') + f('mini', '🔻 Minimum de facturation', '€') +
-    '</div><p class="note">Formule : coût = (km × coût au km + durée × (chauffeur + véhicule) + ADR) × (1 + structure). Prix conseillé = coût ÷ (1 − marge cible).</p></div>';
+  function f(k, lab, unit, step) { return '<label class="card" style="box-shadow:none;padding:10px">' + lab + '<br><input type="number" step="' + (step || 1) + '" value="' + p[k] + '" data-f="param.' + k + '" style="width:100px;font:inherit;padding:6px;border:1px solid var(--ligne);border-radius:8px"> ' + unit + '</label>'; }
+  var h = '<div class="card"><h3>📋 Grilles tarifaires par client</h3><p class="muted" style="margin-top:0">Le chiffrage part de la grille du client, puis la compare au prix plancher. La surcharge gazole s’active client par client.</p><div class="tscroll"><table><tr><th>Client</th><th>€ / km</th><th>Minimum</th><th>Surcharge gazole indexée</th><th>Exemple 190 km</th></tr>' +
+    Object.keys(CLIENTS).map(function (k) { var g = gridPrice(k, 190); return '<tr><td><b>' + CLIENTS[k].nom + '</b></td><td>' + num(CLIENTS[k].ekm, 2) + ' €</td><td>' + CLIENTS[k].mini + ' €</td><td><label><input type="checkbox" data-f="gaz" data-k="' + k + '"' + (CLIENTS[k].gaz ? ' checked' : '') + '> ' + (CLIENTS[k].gaz ? 'activée (+' + num(gazPct(), 1) + ' %)' : 'non') + '</label></td><td>' + eur(g.total) + '</td></tr>'; }).join('') + '</table></div>' +
+    '<p class="note">⛽ Indexation : (gazole du jour − gazole de référence) ÷ référence × part du carburant dans le prix. Aujourd’hui : (' + num(p.gasoil, 2) + ' − ' + num(p.gasoilRef, 2) + ') ÷ ' + num(p.gasoilRef, 2) + ' × ' + p.partCarb + ' % = +' + num(gazPct(), 1) + ' %.</p></div>';
+  h += '<div class="card" style="margin-top:14px"><h3>⚙️ Coûts de revient (fictifs, modifiables)</h3><p class="muted" style="margin-top:0">Changer une valeur recalcule chiffrages, planning, marges et tableau de bord.</p><div class="grid g4">' +
+    f('gasoil', '⛽ Gazole du jour', '€/L', 0.01) + f('gasoilRef', '⛽ Gazole de référence', '€/L', 0.01) + f('partCarb', '⛽ Part du carburant', '%') + f('chauffeur', '👤 Chauffeur chargé', '€/h') +
+    f('fixe', '🚚 Loyer + assurance', '€/h', 0.5) + f('structure', '🏢 Frais de structure', '%') + f('marge', '🎯 Marge cible', '%') + f('vitesse', '🛣️ Vitesse moyenne', 'km/h') +
+    f('manut', '📦 Chargement + livraison', 'h', 0.25) + f('adr', '☢️ Supplément ADR', '€') + f('urgence', '⚡ Supplément urgence', '€') + f('franchise', '⏱️ Attente incluse', 'min') + f('attente', '⏱️ Attente facturée', '€ / 15 min') +
+    '</div><p class="note">Coût = (km × coût au km + durée × (chauffeur + véhicule) + ADR) × (1 + structure). Prix plancher = coût. Prix conseillé = coût ÷ (1 − marge cible). Dans l’outil réel, chaque changement est daté et signé.</p></div>';
+  return h;
 }
 
 /* ----- Espace client ----- */
 function viewClient(cli, tab) {
   if (!CLIENTS[cli]) {
-    return '<h1>Espace client</h1><p class="muted">Chaque client entre par son lien personnel (ou le QR code), sans mot de passe. Choisissez un client fictif :</p><div class="grid g3">' +
-      ['ls', 'np', 'av'].map(function (k) { return '<a class="space c" href="#/client/' + k + '"><div class="ic">🏢</div><h3>' + CLIENTS[k].nom + '</h3><p class="muted">' + CLIENTS[k].contact + ' · facturation ' + CLIENTS[k].mode + '</p></a>'; }).join('') +
-      '</div><div class="lock" style="margin-top:14px">🔒 Ouvrez Logistique Seine puis Normandie Pharma : ce matin leurs palettes sont dans le même camion, mais aucun des deux ne le voit.</div>';
+    return '<h1>Espace client</h1><p class="muted">Chaque donneur d’ordre entre par son lien personnel (ou un code reçu par mail), sans mot de passe. Choisissez un client fictif :</p><div class="grid g3">' +
+      Object.keys(CLIENTS).map(function (k) { return '<a class="space c" href="#/client/' + k + '"><div class="ic">🏢</div><h3>' + CLIENTS[k].nom + '</h3><p class="muted">' + CLIENTS[k].contact + '</p></a>'; }).join('') +
+      '</div><div class="lock" style="margin-top:14px">🔒 Ouvrez Seine Fret puis Trans Normandie : ce matin leurs palettes sont dans le même camion, mais aucun des deux ne le voit.</div>';
   }
-  var C = S.courses.filter(function (c) { return c.cli === cli && !c.plan || (c.cli === cli && c.plan && S.planValidated); });
+  var C = S.courses.filter(function (c) { return c.cli === cli && (!c.plan || S.planValidated || c.fromQuote); });
   var props = S.requests.filter(function (r) { return r.cli === cli && r.st === 'proposee'; });
   var inv = S.invoices.filter(function (i) { return i.cli === cli; });
-  var T = [['suivi', '📍 Course en cours'], ['courses', '📄 Courses et documents'], ['factures', '💶 Factures'], ['demande', '➕ Demander une course']];
-  var h = '<div class="row"><div><h1 style="margin:0">Bonjour ' + CLIENTS[cli].contact + '</h1><span class="muted">' + CLIENTS[cli].nom + ' · espace client Best Express</span></div><span class="sp"></span>' + (EMBED ? '<select data-f="switchcli">' + ['ls', 'np', 'av'].map(function (k) { return '<option value="' + k + '"' + (k === cli ? ' selected' : '') + '>' + CLIENTS[k].nom + '</option>'; }).join('') + '</select>' : '<a class="btn s" href="#/client">Changer de client</a>') + '</div>';
+  var T = [['suivi', '📍 Mes courses du jour'], ['courses', '📄 Historique et documents'], ['factures', '💶 Factures'], ['demande', '➕ Demander une course']];
+  var h = '<div class="row"><div><h1 style="margin:0">Bonjour ' + CLIENTS[cli].contact + '</h1><span class="muted">' + CLIENTS[cli].nom + ' · espace client Best Express</span></div><span class="sp"></span>' + (EMBED ? '<select data-f="switchcli">' + Object.keys(CLIENTS).map(function (k) { return '<option value="' + k + '"' + (k === cli ? ' selected' : '') + '>' + CLIENTS[k].nom + '</option>'; }).join('') + '</select>' : '<a class="btn s" href="#/client">Changer de client</a>') + '</div>';
   h += '<div class="tabs">' + T.map(function (t) { return '<button data-a="go" data-h="#/client/' + cli + '/' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + (t[0] === 'suivi' && props.length ? '<span class="n">' + props.length + '</span>' : '') + '</button>'; }).join('') + '</div>';
   if (tab === 'suivi') {
     props.forEach(function (r) {
-      h += '<div class="card" style="border:2px solid var(--or);margin-bottom:12px"><div class="row"><b>📩 Proposition de Best Express</b><span class="sp"></span><span class="pill st-or">à accepter</span></div><p style="margin:6px 0">' + esc(r.when) + ' · ' + esc(r.from) + ' → ' + esc(r.to) + ' · ' + esc(r.goods) + '</p><div class="row"><b style="font-size:20px">' + eur(r.price) + ' HT</b><span class="sp"></span><button class="btn g" data-a="accept" data-id="' + r.id + '">✓ J’accepte</button></div></div>';
+      h += '<div class="card" style="border:2px solid var(--or);margin-bottom:12px"><div class="row"><b>📩 Devis de Best Express</b><span class="sp"></span><span class="pill st-or">à accepter</span></div><p style="margin:6px 0">' + esc(r.when) + ' · ' + esc(r.from) + ' → ' + esc(r.to) + ' · ' + esc(r.goods) + '</p><div class="row"><b style="font-size:20px">' + eur(r.price) + ' HT</b><span class="sp"></span><button class="btn g" data-a="accept" data-id="' + r.id + '">✓ J’accepte</button></div><small class="muted">En acceptant, la course est créée et confirmée automatiquement.</small></div>';
     });
-    var live = C.filter(function (c) { return c.date === '14/12'; });
+    var live = C.filter(function (c) { return c.date === TODAY; });
     if (!live.length) h += '<div class="card muted">Pas de course aujourd’hui.</div>';
     live.forEach(function (c) { h += clientCourseCard(c); });
-    h += '<div class="lock" style="margin-top:12px">🔒 Vous ne voyez que votre course : pas de carte en direct, pas d’autres arrêts, une heure d’arrivée calculée pour votre seule livraison.</div>';
+    h += '<div class="lock" style="margin-top:12px">🔒 Vous ne voyez que vos courses : pas de carte en direct, pas d’autres arrêts, une heure d’arrivée calculée pour votre seule livraison.</div>';
   } else if (tab === 'courses') {
-    h += '<div class="card tscroll"><table><tr><th>Course</th><th>Date</th><th>Trajet</th><th>Statut</th><th>Documents</th></tr>' + C.slice().sort(function (a, b) { return b.date.localeCompare(a.date); }).map(function (c) {
-      return '<tr><td><b>' + c.id + '</b></td><td>' + c.date + '</td><td>' + esc(c.from) + ' → ' + esc(c.to) + '<br><small>' + esc(c.goods) + '</small></td><td>' + pill(ST, c.st) + (c.reserve ? '<br><span class="pill st-or">réserve</span>' : '') + '</td><td>' + (c.st === 'livree' ? docsBlock(c) : '<small class="muted">après livraison</small>') + '</td></tr>';
+    h += '<div class="card tscroll"><table><tr><th>Course</th><th>Date</th><th>Trajet</th><th>Statut</th><th>Documents</th><th></th></tr>' + C.slice().sort(function (a, b) { return b.date.localeCompare(a.date); }).map(function (c) {
+      return '<tr><td><b>' + c.id + '</b></td><td>' + c.date + '</td><td>' + esc(c.from) + ' → ' + esc(c.to) + '<br><small>' + esc(c.goods) + '</small></td><td>' + pill(ST, c.st) + (c.wait > S.params.franchise ? '<br><small>attente ' + c.wait + ' min</small>' : '') + '</td><td>' + (c.st === 'livree' ? docsBlock(c) : '<small class="muted">après livraison</small>') + '</td><td><button class="btn s" data-a="clientredo" data-id="' + c.id + '">🔁 Refaire</button></td></tr>';
     }).join('') + '</table></div>';
   } else if (tab === 'factures') {
-    h += '<div class="card tscroll"><table><tr><th>Facture</th><th>Date</th><th>Courses</th><th>Montant HT</th><th>Statut</th><th></th></tr>' + inv.slice().reverse().map(function (i) {
-      return '<tr><td><b>' + i.n + '</b></td><td>' + i.date + '</td><td><small>' + i.courses.join(', ') + '</small></td><td>' + eur(i.ht) + '</td><td>' + (i.st === 'payee' ? '<span class="pill st-vert">Payée</span>' : '<span class="pill st-or">À régler</span>') + '</td><td><button class="btn s" data-a="showinv" data-n="' + i.n + '">📄 PDF + CMR</button></td></tr>';
-    }).join('') + '</table><p class="note">Chaque facture arrive ici dès son émission, avec ses CMR. Tout se télécharge d’un coup pour la comptabilité.</p></div>';
+    h += '<div class="card tscroll"><table><tr><th>Facture</th><th>Date</th><th>Montant HT</th><th>Échéance</th><th>Statut</th><th></th></tr>' + inv.slice().reverse().map(function (i) {
+      var lt = lateOf(i);
+      return '<tr><td><b>' + i.n + '</b></td><td>' + frDate(i.date) + '</td><td>' + eur(i.ht) + '</td><td>' + frDate(addDays(i.date, 30)) + '</td><td>' + (i.st === 'payee' ? '<span class="pill st-vert">Payée</span>' : lt > 0 ? '<span class="pill st-bord">Échue</span>' : '<span class="pill st-or">À régler</span>') + '</td><td><button class="btn s" data-a="showinv" data-n="' + i.n + '">📄 PDF + e-CMR</button></td></tr>';
+    }).join('') + '</table><p class="note">Chaque facture arrive ici dès son émission, avec ses e-CMR. Tout se télécharge d’un coup pour la comptabilité.</p></div>';
   } else if (tab === 'demande') {
-    h += '<div class="card" style="max-width:560px"><h3>Demander une course</h3><p class="muted">Réponse complète sous 10 minutes, par WhatsApp et ici.</p>' +
-      '<label>Où charger ?<br><input id="f-from" list="adr" value="Port de Rouen, hangar 12" style="width:100%;font:inherit;padding:8px;border:1px solid var(--ligne);border-radius:8px"></label><br><br>' +
-      '<label>Où livrer ?<br><input id="f-to" list="adr" value="Évreux, ZI n°2" style="width:100%;font:inherit;padding:8px;border:1px solid var(--ligne);border-radius:8px"></label><datalist id="adr"><option>Port de Rouen, hangar 12</option><option>Évreux, ZI n°2</option><option>Louviers, ZA du Bec</option><option>Vernon, parc des Douers</option></datalist><br><br>' +
-      '<label>Quand ?<br><select id="f-when"><option>Mercredi 16/12, le matin</option><option>Mercredi 16/12, l’après-midi</option><option>Aujourd’hui, urgent</option></select></label> ' +
-      '<label>Quoi ?<br><select id="f-goods"><option>4 palettes</option><option>6 palettes</option><option>8 palettes</option><option>Colis · 50 kg</option></select></label><br><br>' +
+    var pf = ui.prefill && ui.prefill.cli === cli ? ui.prefill : null;
+    var pre = pf || { from: 'Port de Rouen, hangar 12', to: 'Évreux, ZI n°2', goods: '6 palettes' };
+    var inp = function (id, v) { return '<input id="' + id + '" list="adr" value="' + esc(v) + '" style="width:100%;font:inherit;padding:8px;border:1px solid var(--ligne);border-radius:8px">'; };
+    h += '<div class="card" style="max-width:560px"><h3>Demander une course</h3><p class="muted">Réponse complète sous 10 minutes, ici et par WhatsApp.</p>' + (pf ? '<div class="alert g">🔁 Pré-rempli depuis la course ' + esc(pf.id) + '</div>' : '') +
+      '<label>Où charger ?<br>' + inp('f-from', pre.from) + '</label><br><br><label>Où livrer ?<br>' + inp('f-to', pre.to) + '</label><datalist id="adr"><option>Port de Rouen, hangar 12</option><option>Évreux, ZI n°2</option><option>Caen, port</option><option>Le Havre, terminal de France</option></datalist><br><br>' +
+      '<label>Quand ?<br><select id="f-when"><option>Jeudi 17/12, le matin</option><option>Jeudi 17/12, l’après-midi</option><option>Aujourd’hui, urgent</option></select></label> ' +
+      '<label>Quoi ?<br><input id="f-goods" value="' + esc(pre.goods) + '" style="font:inherit;padding:6px;border:1px solid var(--ligne);border-radius:8px"></label><br><br>' +
       '<button class="btn p" data-a="newreq" data-cli="' + cli + '">Envoyer ma demande</button></div>';
   }
   return h;
 }
-function clientView(c) {
-  // Ce que voit le client : jamais l'état de la tournée, seulement sa course
-  var steps = ['Confirmée', 'Chauffeur et camion attribués', 'Chargée', 'En route vers vous', 'Livrée', 'CMR et photos disponibles'];
+function clientCourseCard(c) {
+  var steps = ['Confirmée', 'Chauffeur attribué', 'Chargée', 'En route vers vous', 'Livrée', 'e-CMR disponible'];
   var idx = { confirmee: 0, planifiee: 1, au_chargement: 1, chargee: 2, en_route: 3, sur_place: 3, livree: 4 }[c.st];
   if (c.st === 'livree' && c.docs.cmr) idx = 5;
-  var label = {
-    planifiee: 'Chargement prévu entre ' + c.slot, au_chargement: 'Le chauffeur est au chargement', chargee: 'Marchandise chargée · livraison prévue vers ' + c.eta,
-    en_route: 'En route vers vous · arrivée estimée ' + c.eta, sur_place: 'Le chauffeur est arrivé chez vous', livree: 'Livrée à ' + c.delivered
-  }[c.st] || '';
-  return { steps: steps, idx: idx, label: label };
-}
-function clientCourseCard(c) {
-  var v = clientView(c);
-  return '<div class="card" style="margin-bottom:12px"><div class="row"><b>' + c.id + '</b> · ' + esc(c.from.split(',')[0]) + ' → ' + esc(c.to.split(',')[0]) + ' · lundi 14/12<span class="sp"></span>' + (c.st === 'livree' ? '<span class="pill st-vert">Livrée</span>' : '<span class="pill st-or">En cours</span>') + '</div>' +
-    '<h2 style="margin:12px 0 4px;color:var(--bord)">📍 ' + esc(v.label) + '</h2>' +
-    '<div class="steps">' + v.steps.map(function (s, i) { return '<div class="s ' + (i < v.idx ? 'done' : i === v.idx ? (i === v.steps.length - 1 ? 'done' : 'cur') : '') + '">' + s + '</div>'; }).join('') + '</div>' +
-    '<div class="grid g4" style="gap:8px;font-size:14px"><div><small class="muted">Chauffeur</small><br><b>' + DRIVERS[c.drv].nom + '</b></div><div><small class="muted">Véhicule</small><br><b>' + VEH[c.veh].nom + '</b><br>' + VEH[c.veh].immat + '</div><div><small class="muted">Chargement</small><br><b>' + c.slot + '</b></div><div><small class="muted">Livraison</small><br><b>' + (c.delivered ? 'à ' + c.delivered : 'vers ' + c.eta) + '</b> <small>(' + c.limit + ')</small></div></div>' +
+  var label = { planifiee: 'Chargement prévu ' + (c.slot || ''), au_chargement: 'Le chauffeur est au chargement', chargee: 'Marchandise chargée · livraison prévue vers ' + c.eta, en_route: 'En route vers vous · arrivée estimée ' + c.eta, sur_place: 'Le chauffeur est arrivé chez vous', livree: 'Livrée à ' + c.delivered }[c.st] || '';
+  return '<div class="card" style="margin-bottom:12px"><div class="row"><b>' + c.id + '</b> · ' + esc(c.from.split(',')[0]) + ' → ' + esc(c.to.split(',')[0]) + '<span class="sp"></span>' + (c.st === 'livree' ? '<span class="pill st-vert">Livrée</span>' : '<span class="pill st-or">En cours</span>') + '</div>' +
+    '<h2 style="margin:12px 0 4px;color:var(--bord)">📍 ' + esc(label) + '</h2>' +
+    '<div class="steps">' + steps.map(function (s, i) { return '<div class="s ' + (i < idx ? 'done' : i === idx ? (i === steps.length - 1 ? 'done' : 'cur') : '') + '">' + s + '</div>'; }).join('') + '</div>' +
+    '<div class="grid g4" style="gap:8px;font-size:14px"><div><small class="muted">Chauffeur</small><br><b>' + drvNom(c) + '</b></div><div><small class="muted">Véhicule</small><br><b>' + (c.sub ? 'Partenaire' : VEH[c.veh].immat) + '</b></div><div><small class="muted">Chargement</small><br><b>' + (c.slot || '—') + '</b></div><div><small class="muted">Livraison</small><br><b>' + (c.delivered ? 'à ' + c.delivered : 'vers ' + c.eta) + '</b> <small>(' + (c.limit || '') + ')</small></div></div>' +
     (c.reserve ? '<div class="alert o">⚠️ Réserve notée à la livraison : ' + esc(c.reserve) + ' (photo disponible)</div>' : '') +
     (c.st === 'livree' ? '<div style="margin-top:10px">' + docsBlock(c) + '</div>' : '') + '</div>';
 }
@@ -477,143 +646,230 @@ function clientCourseCard(c) {
 /* ----- Livreur ----- */
 function tourSteps() {
   return [
-    { btn: '▶ Pointer le début de journée', t: '06:05', do: function () { }, feed: 'Mehdi a pointé son début de journée (dépôt de Grand-Quevilly).' },
-    { btn: '📍 Je suis arrivé au chargement', t: '06:58', where: 'Port de Rouen, terminal Nord', do: function () { set(['LS-4471', 'NP-208'], 'au_chargement'); }, feed: 'Mehdi est au chargement, port de Rouen.' },
-    { btn: '📷 Chargement terminé (photo des palettes)', t: '07:24', do: function () { set(['LS-4471', 'NP-208'], 'chargee'); }, feed: 'LS-4471 et NP-208 chargées, photo des palettes jointe.' },
-    { btn: '🚚 Je pars vers Évreux', t: '07:30', do: function () { set(['LS-4471'], 'en_route'); }, feed: 'Mehdi en route vers Évreux (LS-4471).' },
-    { btn: '📍 Arrivé à Évreux', t: '09:02', do: function () { set(['LS-4471'], 'sur_place'); }, feed: 'Mehdi arrivé à Évreux (LS-4471).' },
-    { btn: '📷 Photographier la CMR signée', t: '09:24', do: function () { byId('LS-4471').docs.cmr = true; byId('LS-4471').docs.photo = true; }, feed: 'CMR de LS-4471 photographiée.' },
-    { btn: '✍️ Signature du réceptionnaire', t: '09:29', do: function () { byId('LS-4471').docs.sign = true; }, feed: 'Signature du réceptionnaire enregistrée (LS-4471).' },
-    { btn: '✅ Livraison terminée · envoyer à Zoé', t: '09:31', cls: 'g', do: function () { var c = byId('LS-4471'); c.st = 'livree'; c.delivered = '9h31'; c.bill = 'a_controler'; }, feed: 'LS-4471 livrée à 9h31. CMR, photo et signature transmises à Zoé.', toast: 'LS-4471 livrée · documents chez Zoé' },
-    { btn: '🚚 Je pars vers Vernon', t: '09:35', do: function () { set(['NP-208'], 'en_route'); }, feed: 'Mehdi en route vers Vernon (NP-208).' },
-    { btn: '📍 Arrivé à Vernon', t: '10:48', do: function () { set(['NP-208'], 'sur_place'); }, feed: 'Mehdi arrivé à Vernon (NP-208).' },
-    { btn: '📷 Photographier la CMR signée', t: '10:58', do: function () { var c = byId('NP-208'); c.docs.cmr = true; c.docs.photo = true; c.docs.sign = true; }, feed: 'CMR de NP-208 photographiée et signée.' },
-    { btn: '✅ Livraison terminée · envoyer à Zoé', t: '11:02', cls: 'g', do: function () { var c = byId('NP-208'); c.st = 'livree'; c.delivered = '11h02'; c.bill = 'a_controler'; }, feed: 'NP-208 livrée à 11h02. Documents transmis à Zoé.', toast: 'NP-208 livrée · documents chez Zoé' },
-    { btn: '⏹ Fin de journée · rendre le véhicule', t: '16:40', do: function () { }, feed: 'Mehdi a pointé sa fin de journée (amplitude 10h35).' }
+    { btn: '📍 Je suis arrivé au chargement', t: '09:52', do: function () { set(['SF-5522', 'TN-0413'], 'au_chargement'); }, feed: 'Mehdi est au chargement, port de Rouen.' },
+    { btn: '📷 Chargement terminé (photo des palettes)', t: '10:15', do: function () { set(['SF-5522', 'TN-0413'], 'chargee'); }, feed: 'SF-5522 et TN-0413 chargées, photo des palettes jointe.' },
+    { btn: '🚚 Je pars vers Évreux', t: '10:20', do: function () { set(['SF-5522'], 'en_route'); }, feed: 'Mehdi en route vers Évreux (SF-5522).' },
+    { btn: '📍 Arrivé à Évreux', t: '11:35', do: function () { set(['SF-5522'], 'sur_place'); }, feed: 'Mehdi arrivé à Évreux (SF-5522).' },
+    { btn: '✍️ Valider l’e-CMR signée', t: '12:10', sign: 'SF-5522', do: function () { var c = byId('SF-5522'); c.docs.cmr = true; c.docs.sign = true; c.docs.photo = true; }, feed: 'e-CMR de SF-5522 signée sur le téléphone.' },
+    { btn: '✅ Livraison terminée · envoyer à Zoé', t: '12:12', cls: 'g', do: function () { var c = byId('SF-5522'); c.st = 'livree'; c.delivered = '12h12'; c.bill = billIssues(c).length ? 'bloquee' : 'a_controler'; }, feed: 'SF-5522 livrée. e-CMR, photo et attente transmises à Zoé.', toast: 'SF-5522 livrée · documents chez Zoé' },
+    { btn: '🚚 Je pars vers Vernon', t: '12:15', do: function () { set(['TN-0413'], 'en_route'); }, feed: 'Mehdi en route vers Vernon (TN-0413).' },
+    { btn: '📍 Arrivé à Vernon', t: '12:58', do: function () { set(['TN-0413'], 'sur_place'); }, feed: 'Mehdi arrivé à Vernon (TN-0413).' },
+    { btn: '✍️ Valider l’e-CMR signée', t: '13:08', sign: 'TN-0413', do: function () { var c = byId('TN-0413'); c.docs.cmr = true; c.docs.sign = true; c.docs.photo = true; }, feed: 'e-CMR de TN-0413 signée.' },
+    { btn: '✅ Livraison terminée · envoyer à Zoé', t: '13:10', cls: 'g', do: function () { var c = byId('TN-0413'); c.st = 'livree'; c.delivered = '13h10'; c.bill = billIssues(c).length ? 'bloquee' : 'a_controler'; }, feed: 'TN-0413 livrée. Documents transmis à Zoé.', toast: 'TN-0413 livrée · documents chez Zoé' },
+    { btn: '⏹ Fin de journée · rendre le véhicule', t: '17:30', do: function () { }, feed: 'Mehdi a pointé sa fin de journée (heures transmises pour la paie).' }
   ];
 }
 function set(ids, st) { ids.forEach(function (id) { byId(id).st = st; }); }
-function curCourseForDriver() { var s = S.tourStep; return s <= 7 ? byId('LS-4471') : byId('NP-208'); }
+function curCourseForDriver() { return S.tourStep <= 5 ? byId('SF-5522') : byId('TN-0413'); }
 function viewDriver(d) {
   var h = '';
   if (!EMBED) h += '<div class="row" style="margin-bottom:10px"><b>Livreur :</b>' + Object.keys(DRIVERS).map(function (k) { return '<a class="btn s' + (k === d ? ' p' : '') + '" href="#/livreur/' + k + '">' + DRIVERS[k].nom + '</a>'; }).join('') + '</div>';
-  h += '<div class="phone"><div class="ph-top"><div class="row"><b>🚚 Best Express</b><span class="sp"></span><small>' + S.clock + '</small></div><div style="font-size:13px;opacity:.9">' + (DRIVERS[d] ? DRIVERS[d].nom : '') + ' · lundi 14/12</div></div><div class="ph-body">';
+  h += '<div class="phone"><div class="ph-top"><div class="row"><b>🚚 Best Express</b><span class="sp"></span><small>' + S.clock + '</small></div><div style="font-size:13px;opacity:.9">' + (DRIVERS[d] ? DRIVERS[d].nom : '') + ' · mardi 15/12</div></div><div class="ph-body">';
   if (d !== 'mehdi') {
-    var mine = S.courses.filter(function (c) { return c.drv === d && c.date === '14/12'; });
-    h += mine.length ? mine.map(function (c) { return '<div class="stop ok"><b>' + c.id + '</b> · ' + esc(c.to) + '<br>' + pill(ST, c.st) + '</div>'; }).join('') : '<p class="muted">Pas de course dans la démo pour ce livreur.</p>';
+    var mine = S.courses.filter(function (c) { return c.drv === d && c.date === TODAY; });
+    h += mine.length ? mine.map(function (c) { return '<div class="stop"><b>' + c.id + '</b> · ' + esc(c.to) + '<br>' + pill(ST, c.st) + '</div>'; }).join('') : '<p class="muted">Pas de course aujourd’hui.</p>';
     h += '<p class="note">La démo complète se joue avec <a href="#/livreur/mehdi">Mehdi</a>.</p></div></div>';
     return h;
   }
-  var steps = tourSteps(), s = S.tourStep, cur = steps[s];
-  var ls = byId('LS-4471'), np = byId('NP-208');
-  h += '<div style="font-size:13px" class="muted">' + VEH.v2.nom + ' · ' + VEH.v2.immat + ' · départ du dépôt de Grand-Quevilly</div>';
-  h += '<div class="stop ' + (s < 3 ? 'on' : 'ok') + '"><b>📦 Chargement · Port de Rouen, terminal Nord</b><br><small>entre 7h00 et 7h30 · LS-4471 (6 pal.) + NP-208 (4 pal.)</small></div>';
-  h += '<div class="stop ' + (s >= 3 && s <= 7 ? 'on' : s > 7 ? 'ok' : '') + '"><b>1 · LS-4471 · Logistique Seine</b> ' + pill(ST, ls.st) + '<br><small>📍 Évreux, ZI n°2, quai B · ' + ls.limit + '<br>👤 Contact : M. Leroy (fictif) · hayon nécessaire</small>' + (s >= 3 && s <= 7 ? '<div style="margin-top:6px">' + docsMini(ls) + '</div>' : '') + '</div>';
-  h += '<div class="stop ' + (s >= 8 && s <= 11 ? 'on' : s > 11 ? 'ok' : '') + '"><b>2 · NP-208 · Normandie Pharma</b> ' + pill(ST, np.st) + '<br><small>📍 Vernon, parc des Douers · ' + np.limit + '</small>' + (s >= 8 && s <= 11 ? '<div style="margin-top:6px">' + docsMini(np) + '</div>' : '') + '</div>';
+  var steps = tourSteps(), s = S.tourStep, cur = steps[s], a = byId('SF-5522'), b = byId('TN-0413'), cc = curCourseForDriver();
+  h += '<div style="font-size:13px" class="muted">' + VEH.v2.nom + ' · ' + VEH.v2.immat + ' · 2e mission de la journée</div>';
+  h += '<div class="stop ' + (s < 2 ? 'on' : 'ok') + '"><b>📦 Chargement · Port de Rouen, terminal Nord</b><br><small>entre 9h45 et 10h15 · SF-5522 (6 pal.) + TN-0413 (4 pal.)</small></div>';
+  h += '<div class="stop ' + (s >= 2 && s <= 5 ? 'on' : s > 5 ? 'ok' : '') + '"><b>1 · SF-5522 · Seine Fret</b> ' + pill(ST, a.st) + '<br><small>📍 Évreux, ZI n°2, quai B · ' + a.limit + '<br>👤 Contact : M. Leroy (fictif) · hayon nécessaire</small>' + (s >= 2 && s <= 5 ? '<div style="margin-top:6px">' + docsMini(a) + '</div>' : '') + '</div>';
+  h += '<div class="stop ' + (s >= 6 && s <= 9 ? 'on' : s > 9 ? 'ok' : '') + '"><b>2 · TN-0413 · Trans Normandie</b> ' + pill(ST, b.st) + '<br><small>📍 Vernon, parc des Douers · ' + b.limit + '</small>' + (s >= 6 && s <= 9 ? '<div style="margin-top:6px">' + docsMini(b) + '</div>' : '') + '</div>';
   if (cur) {
-    h += '<button class="bigbtn ' + (cur.cls || '') + '" data-a="step">' + cur.btn + '</button>';
-    if (s >= 1 && s <= 11) h += '<div class="minibtns"><button data-a="wait">⏱️ Attente +15 min</button><button data-a="incident">⚠️ Signaler un problème</button><button data-a="nav">🗺️ Itinéraire</button><button data-a="call">📞 Contact site</button></div>';
+    var waiting = S.waitOn === cc.id;
+    if (cc.st === 'sur_place') h += '<div class="stop" style="background:var(--or-l)">' + (waiting ? '<b>⏱️ Attente en cours depuis ' + S.waitStart + '</b><button class="bigbtn b" data-a="waitstop">⏹ Fin de l’attente</button>' : '<button class="btn" style="width:100%" data-a="waitstart">⏱️ Début de l’attente (horodaté)</button>' + (cc.wait ? '<br><small>Attente enregistrée : ' + cc.wait + ' min (' + esc(cc.waitLog.join(', ')) + ')</small>' : '')) + '</div>';
+    if (cur.sign && !waiting) h += '<div class="stop"><b>✍️ Signature du réceptionnaire</b><br><small>Il signe avec le doigt : l’e-CMR est générée et jointe à la facture.</small><canvas id="sigpad" width="320" height="120" style="width:100%;height:120px;border:1px dashed var(--gris);border-radius:8px;touch-action:none;background:#fff;margin-top:6px"></canvas><button class="btn s" data-a="sigclear">Effacer</button></div>';
+    if (!waiting) h += '<button class="bigbtn ' + (cur.cls || '') + '" data-a="step">' + cur.btn + '</button>';
+    h += '<div class="minibtns"><button data-a="incident">⚠️ Signaler un problème</button><button data-a="nav">🗺️ Itinéraire</button><button data-a="call">📞 Contact site</button><button data-a="offline">📶 Hors connexion</button></div>';
   } else {
     h += '<div class="alert g">✅ Journée terminée. Heures transmises pour la paie.</div><button class="btn" data-a="replay">Rejouer la tournée</button>';
   }
-  h += '<p class="note">Une course à la fois, gros boutons utilisables avec des gants. Photo obligatoire pour la CMR et tout incident.</p></div></div>';
+  h += '<p class="note">Application web gratuite, sans coût par chauffeur. Une course à la fois, gros boutons utilisables avec des gants.</p></div></div>';
   return h;
 }
-function docsMini(c) { var d = c.docs; return '<small>' + (d.cmr ? '✅' : '⬜') + ' CMR · ' + (d.photo ? '✅' : '⬜') + ' photo · ' + (d.sign ? '✅' : '⬜') + ' signature' + (c.wait ? ' · ⏱️ ' + c.wait + ' min' : '') + '</small>'; }
+function docsMini(c) { var d = c.docs; return '<small>' + (d.cmr ? '✅' : '⬜') + ' e-CMR · ' + (d.photo ? '✅' : '⬜') + ' photo · ' + (d.sign ? '✅' : '⬜') + ' signature' + (c.wait ? ' · ⏱️ ' + c.wait + ' min' : '') + '</small>'; }
+function initSigPad() {
+  var cv = document.getElementById('sigpad'); if (!cv) return;
+  var ctx = cv.getContext('2d'), drawing = false, drawn = false;
+  ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.strokeStyle = '#1E6FA3';
+  function pos(e) { var r = cv.getBoundingClientRect(); var p = e.touches ? e.touches[0] : e; return [(p.clientX - r.left) * cv.width / r.width, (p.clientY - r.top) * cv.height / r.height]; }
+  function down(e) { drawing = true; var p = pos(e); ctx.beginPath(); ctx.moveTo(p[0], p[1]); e.preventDefault(); }
+  function move(e) { if (!drawing) return; var p = pos(e); ctx.lineTo(p[0], p[1]); ctx.stroke(); drawn = true; e.preventDefault(); }
+  function up() { if (drawing && drawn) ui.sigData = cv.toDataURL('image/png'); drawing = false; }
+  cv.addEventListener('mousedown', down); cv.addEventListener('mousemove', move); cv.addEventListener('mouseup', up); cv.addEventListener('mouseleave', up);
+  cv.addEventListener('touchstart', down, { passive: false }); cv.addEventListener('touchmove', move, { passive: false }); cv.addEventListener('touchend', up);
+}
+function autoSig() {
+  var cv = document.createElement('canvas'); cv.width = 320; cv.height = 120; var x = cv.getContext('2d');
+  x.strokeStyle = '#1E6FA3'; x.lineWidth = 2.4; x.beginPath(); x.moveTo(30, 80);
+  for (var i = 0; i < 8; i++) x.quadraticCurveTo(44 + i * 30, i % 2 ? 30 : 100, 60 + i * 30, 70);
+  x.stroke(); return cv.toDataURL('image/png');
+}
+function cmrHtml(c) {
+  var sig = S.sig[c.id];
+  return '<div class="inv"><div class="hd"><img src="logo.svg" alt="Best Express"><div style="text-align:right"><b style="font-size:18px;color:var(--bord)">LETTRE DE VOITURE · e-CMR</b><br>N° ' + c.id + ' · ' + c.date + '/2026</div></div>' +
+    '<table><tr><td><b>1. Expéditeur</b><br>' + esc(c.from) + '</td><td><b>2. Destinataire</b><br>' + esc(c.to) + '</td></tr>' +
+    '<tr><td><b>16. Transporteur</b><br>Best Express · 191 route des Docks, 76120 Le Grand-Quevilly</td><td><b>Donneur d’ordre</b><br>' + cliNom(c.cli) + '</td></tr>' +
+    '<tr><td><b>Marchandise</b><br>' + esc(c.goods) + (c.adr ? '<br>☢️ Matières dangereuses (ADR)' : '') + '</td><td><b>Véhicule</b><br>' + vehTxt(c) + ' · chauffeur ' + drvNom(c) + '</td></tr>' +
+    '<tr><td><b>Livraison</b><br>' + (c.delivered ? 'le ' + c.date + ' à ' + c.delivered : '—') + (c.wait ? '<br>Attente horodatée : ' + c.wait + ' min' : '') + '</td><td><b>24. Réception</b><br>' + (c.docs.sign ? (sig ? '<img src="' + sig + '" alt="Signature du réceptionnaire" style="height:60px">' : docSvg('sign')) + '<br><small>signée sur le téléphone du livreur, horodatée et géolocalisée</small>' : '<span class="pill st-bord">non signée</span>') + '</td></tr>' +
+    (c.reserve ? '<tr><td colspan="2"><b>Réserves</b> : ' + esc(c.reserve) + '</td></tr>' : '') + '</table><p style="font-size:12px;color:var(--gris)">Document fictif de démonstration. Archivé avec la course et joint à la facture.</p></div>';
+}
 
 /* ----- Démo 3 écrans ----- */
 function viewDemo() {
   return '<div class="demo3">' +
     '<div class="fr"><div class="lab" style="background:var(--bord)">🧭 Exploitation · Pascal et Zoé</div><iframe title="Exploitation" src="index.html?embed=1#/exploitation/jour"></iframe></div>' +
-    '<div class="fr"><div class="lab" style="background:var(--bleu)">🏢 Client · ne voit que sa course</div><iframe title="Client" src="index.html?embed=1#/client/np/suivi"></iframe></div>' +
+    '<div class="fr"><div class="lab" style="background:var(--bleu)">🏢 Client · ne voit que sa course</div><iframe title="Client" src="index.html?embed=1#/client/tn/suivi"></iframe></div>' +
     '<div class="fr"><div class="lab" style="background:#b88a00">🚚 Livreur · Mehdi</div><iframe title="Livreur" src="index.html?embed=1#/livreur/mehdi"></iframe></div></div>';
 }
 
 /* ---------- Actions ---------- */
+function reqById(id) { return S.requests.filter(function (x) { return x.id === id; })[0]; }
+function invByN(n) { return S.invoices.filter(function (x) { return x.n === n; })[0]; }
+function newPlanCourse(o) {
+  var dur = Math.max(1.5, Math.round((o.km / 65 + 1) * 4) / 4), P = planCourses(), best = null;
+  [15, 13, 9, 7].forEach(function (st) {
+    Object.keys(DRIVERS).forEach(function (d) {
+      if (d === 'pascal') return;
+      var mine = P.filter(function (c) { return c.drv === d; });
+      if (mine.some(function (c) { return c.start < st + dur && c.start + c.dur > st; })) return;
+      var s0 = Math.min.apply(null, mine.map(function (c) { return c.start; }).concat([st])), e0 = Math.max.apply(null, mine.map(function (c) { return c.start + c.dur; }).concat([st + dur]));
+      if (e0 - s0 > 10) return;
+      var v = Object.keys(VEH).filter(function (k) { return VEH[k].type === (o.need || 'T2') && (!VEH[k].adr || o.adr) && !P.some(function (c) { return c.veh === k && c.start < st + dur && c.start + c.dur > st; }); })[0];
+      if (v && (!best || e0 - s0 < best.amp)) best = { d: d, v: v, st: st, amp: e0 - s0 };
+    });
+  });
+  var base = { docs: {}, wait: 0, waitLog: [], reserve: '', bill: null, date: TOMORROW, st: 'confirmee', plan: true, dur: dur };
+  var c = best ? Object.assign(base, { start: best.st, drv: best.d, veh: best.v, why: 'Proposé : ' + DRIVERS[best.d].nom + ' est libre, amplitude ' + hh(best.amp) }, o)
+    : Object.assign(base, { start: 7, drv: null, veh: null, sub: { partner: 'Transports Partenaire Vexin', cost: Math.round(o.price * 0.82) }, why: 'Aucun livreur libre : sous-traitance proposée' }, o);
+  if (o.why && best) c.why = o.why + ' · ' + DRIVERS[best.d].nom + ' libre';
+  S.courses.push(c); return c;
+}
 var A = {
   go: function (el) { go(el.dataset.h); },
-  reset: function () { S = initialState(); ui = { modal: '', sel: null, clientTab: 'suivi', zoeSel: {}, chiffrage: null }; commit('Démo remise à zéro'); if (isDemo()) location.reload(); },
+  reset: function () { localStorage.removeItem(KEY); load(); ui = { modal: '', sel: null, chiffrage: null, prefill: null, sigData: null }; commit('Démo remise à zéro'); if (isDemo()) location.reload(); },
   closemodal: function () { ui.modal = ''; render(); },
   step: function () {
     var st = tourSteps()[S.tourStep]; if (!st) return;
+    if (st.sign) S.sig[st.sign] = ui.sigData || autoSig();
+    ui.sigData = null;
     st.do(); S.clock = st.t; S.tourStep++;
     commit(st.toast || st.feed, { who: 'Mehdi', txt: st.feed });
   },
   replay: function () {
-    S.tourStep = 0; S.clock = '06:00';
-    ['LS-4471', 'NP-208'].forEach(function (id) { var c = byId(id); c.st = 'planifiee'; c.docs = {}; c.wait = 0; c.reserve = ''; c.bill = null; c.delivered = null; });
+    S.tourStep = 0; S.clock = '09:40'; S.waitOn = null;
+    ['SF-5522', 'TN-0413'].forEach(function (id) { var c = byId(id); c.st = 'planifiee'; c.docs = {}; c.wait = 0; c.waitLog = []; c.reserve = ''; c.bill = null; c.delivered = null; delete S.sig[id]; });
     commit('Tournée de Mehdi rejouée depuis le début');
   },
-  wait: function () { var c = curCourseForDriver(); c.wait = (c.wait || 0) + 15; commit('Attente déclarée sur ' + c.id + ' : ' + c.wait + ' min', { who: 'Mehdi', txt: 'Attente sur site ' + c.id + ' : ' + c.wait + ' min (horodatée).' }); },
+  waitstart: function () { var c = curCourseForDriver(); S.waitOn = c.id; S.waitStart = S.clock.replace(':', 'h'); commit('Attente démarrée sur ' + c.id, { who: 'Mehdi', txt: 'Début d’attente sur ' + c.id + ' à ' + S.waitStart + ' (horodaté).' }); },
+  waitstop: function () {
+    var c = byId(S.waitOn), p = S.clock.split(':'), m = +p[0] * 60 + +p[1] + 45;
+    var H = Math.floor(m / 60), M = m % 60, end = H + 'h' + (M < 10 ? '0' : '') + M;
+    c.wait = (c.wait || 0) + 45; c.waitLog.push(S.waitStart + ' → ' + end); S.clock = H + ':' + (M < 10 ? '0' : '') + M; S.waitOn = null;
+    commit('Attente de 45 min enregistrée sur ' + c.id, { who: 'Mehdi', txt: 'Fin d’attente sur ' + c.id + ' : ' + c.wait + ' min, ' + eur(waitFee(c)) + ' facturés automatiquement (au-delà de ' + S.params.franchise + ' min).' });
+  },
+  sigclear: function () { ui.sigData = null; render(); },
   incident: function () { var c = curCourseForDriver(); c.reserve = '1 palette au filmage abîmé, marchandise acceptée'; c.docs.photo = true; commit('Incident signalé avec photo sur ' + c.id, { who: 'Mehdi', txt: 'Réserve sur ' + c.id + ' : palette au filmage abîmé (photo jointe).' }); },
   nav: function () { toast('Ouvre Waze ou Google Maps avec l’adresse de livraison'); },
   call: function () { toast('Appelle le contact sur site (numéro fictif)'); },
+  offline: function () { toast('Sans réseau, les gestes restent sur le téléphone et partent au retour du réseau'); },
   viewdoc: function (el) {
-    var c = byId(el.dataset.id), k = el.dataset.k, ok = c.docs[k];
-    ui.modal = '<h3>' + { cmr: 'CMR', photo: 'Photo de livraison', sign: 'Signature du réceptionnaire' }[k] + ' · ' + c.id + '</h3>' +
-      (ok ? '<div style="text-align:center;transform:scale(3);transform-origin:top center;height:240px">' + docSvg(k, true) + '</div><p class="muted">Document fictif. Dans l’outil, la photo prise par le livreur, horodatée et géolocalisée au moment de la livraison.</p>' : '<div class="alert r">Document pas encore transmis par le livreur.</div>') +
-      '<div class="row"><span class="sp"></span><button class="btn" data-a="closemodal">Fermer</button></div>';
+    var c = byId(el.dataset.id), ok = c.docs.photo;
+    ui.modal = '<h3>Photo de livraison · ' + c.id + '</h3>' + (ok ? '<div style="text-align:center;transform:scale(3);transform-origin:top center;height:190px">' + docSvg('photo') + '</div><p class="muted">Photo fictive. Dans l’outil, la photo prise par le livreur, horodatée et géolocalisée.</p>' : '<div class="alert r">Photo pas encore transmise.</div>') + '<div class="row"><span class="sp"></span><button class="btn" data-a="closemodal">Fermer</button></div>';
     render();
   },
+  viewcmr: function (el) { ui.modal = cmrHtml(byId(el.dataset.id)) + '<div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn" data-a="closemodal">Fermer</button></div>'; render(); },
   chiffrer: function (el) { ui.chiffrage = el.dataset.id; render(); },
+  aicheck: function (el) { var r = reqById(el.dataset.id); r.st = 'lu'; ui.chiffrage = r.id; commit('Ordre AM-7715 lu par l’IA', { who: 'IA', txt: 'Ordre PDF d’Atlantique Messagerie lu : 8 champs remplis, 1 à vérifier (ADR). Prix imposé comparé au plancher.' }); },
   price: function (el) {
-    var r = S.requests.filter(function (x) { return x.id === el.dataset.id; })[0], k = costOf(r.km, r.veh, { adr: r.adr, urg: r.urg }), d = el.dataset.d;
-    r.price = d === 'conseil' ? Math.round(k.conseil / 5) * 5 : d === 'grille' ? Math.round(k.grille / 5) * 5 : r.price + Number(d);
+    var r = reqById(el.dataset.id), k = costOf(r.km, r.veh, { adr: r.adr }), g = gridPrice(r.cli, r.km, { adr: r.adr, urg: r.urg }), d = el.dataset.d;
+    r.price = d === 'conseil' ? Math.round(k.conseil / 5) * 5 : d === 'grille' ? Math.round(g.total / 5) * 5 : r.price + Number(d);
     commit();
   },
   propose: function (el) {
-    var r = S.requests.filter(function (x) { return x.id === el.dataset.id; })[0]; r.st = 'proposee';
-    commit('Proposition envoyée à ' + CLIENTS[r.cli].nom, { who: 'Pascal', txt: 'Proposition ' + eur(r.price) + ' HT envoyée à ' + CLIENTS[r.cli].nom + ' (WhatsApp + espace client).' });
+    var r = reqById(el.dataset.id); r.st = 'proposee';
+    commit('Proposition envoyée à ' + cliNom(r.cli), { who: 'Pascal', txt: 'Proposition ' + eur(r.price) + ' HT envoyée à ' + cliNom(r.cli) + ' en ' + minsSince(r.at) + ' min (WhatsApp + lien de devis).' });
   },
+  refuse: function (el) { var r = reqById(el.dataset.id); r.st = 'refusee'; commit('Demande refusée : sous le prix plancher', { who: 'Pascal', txt: 'Ordre de ' + cliNom(r.cli) + ' refusé poliment : prix sous le plancher.' }); },
   accept: function (el) {
-    var r = S.requests.filter(function (x) { return x.id === el.dataset.id; })[0]; if (!r || r.st === 'acceptee') return; r.st = 'acceptee';
-    commit(CLIENTS[r.cli].nom + ' accepte la proposition', { who: CLIENTS[r.cli].nom, txt: 'Proposition acceptée (' + eur(r.price) + ' HT). Confirmation automatique envoyée, course ajoutée au planning.' });
+    var r = reqById(el.dataset.id); if (!r || r.st === 'acceptee') return;
+    var id = r.cli.toUpperCase() + '-' + (7800 + S.courses.length);
+    newPlanCourse({ id: id, cli: r.cli, from: r.from, to: r.to, goods: r.goods, need: r.veh, km: r.km, price: r.price, adr: r.adr, fromQuote: true });
+    r.st = 'acceptee'; r.course = id;
+    commit('Devis accepté par ' + cliNom(r.cli) + ' : course ' + id + ' créée', { who: cliNom(r.cli), txt: 'Devis accepté (' + eur(r.price) + ' HT). Course ' + id + ' créée dans le planning, confirmation envoyée.' });
   },
+  redo: function (el) {
+    var m = S.models.filter(function (x) { return x.id === el.dataset.id; })[0];
+    var id = m.cli.toUpperCase() + '-R' + (S.courses.length + 1);
+    newPlanCourse({ id: id, cli: m.cli, from: m.from, to: m.to, goods: m.goods, need: m.veh, km: m.km, price: m.price, why: 'Refaite depuis « ' + m.label + ' »' });
+    commit('« ' + m.label + ' » refaite pour demain : ' + id, { who: 'Pascal', txt: 'Course régulière « ' + m.label + ' » refaite pour demain (' + id + ').' });
+  },
+  clientredo: function (el) { var c = byId(el.dataset.id); ui.prefill = { cli: c.cli, id: c.id, from: c.from, to: c.to, goods: c.goods }; go('#/client/' + c.cli + '/demande'); },
   newreq: function (el) {
-    var cli = el.dataset.cli, n = S.requests.length + 1;
-    var r = { id: 'DM-' + n + '-' + Date.now() % 1000, cli: cli, canal: 'Formulaire', at: S.clock, from: document.getElementById('f-from').value, to: document.getElementById('f-to').value, when: document.getElementById('f-when').value, goods: document.getElementById('f-goods').value, km: 123, veh: 'T2', adr: false, urg: /urgent/i.test(document.getElementById('f-when').value), st: 'nouvelle' };
-    S.requests.push(r); ui.chiffrage = r.id;
-    commit('Nouvelle demande de ' + CLIENTS[cli].nom, { who: CLIENTS[cli].nom, txt: 'Demande via le formulaire : ' + r.goods + ', ' + r.from + ' → ' + r.to + '. Accusé de réception envoyé.' });
+    var cli = el.dataset.cli, when = document.getElementById('f-when').value;
+    var r = { id: 'FO-' + (S.requests.length + 1), cli: cli, canal: 'Formulaire', at: S.clock, from: document.getElementById('f-from').value, to: document.getElementById('f-to').value, when: when, goods: document.getElementById('f-goods').value, km: 190, veh: 'T2', adr: false, urg: /urgent/i.test(when), st: 'nouvelle', express: true };
+    S.requests.push(r); ui.chiffrage = r.id; ui.prefill = null;
+    commit('Nouvelle demande de ' + cliNom(cli), { who: cliNom(cli), txt: 'Demande via le formulaire : ' + r.goods + ', ' + r.from + ' → ' + r.to + '. Accusé de réception envoyé.' });
     go('#/client/' + cli + '/suivi');
     toast('Demande reçue. Proposition complète sous 10 minutes.');
   },
   selplan: function (el) { ui.sel = el.dataset.id; render(); },
   shift: function (el) {
-    var c = byId(el.dataset.id); c.start = 13; c.why = 'ADR : Pascal, décalé après CH-310';
-    commit(c.id + ' décalée à 13h00, client prévenu', { who: 'Pascal', txt: c.id + ' décalée à 13h00 (conflit ADR). Message envoyé à ' + CLIENTS[c.cli].nom + '.' });
-  },
+    var c = byId(el.dataset.id), P = planCourses().filter(function (x) { return x !== c && !x.sub; });
+    c.start = [12, 12.5, 13, 13.5, 14, 15].filter(function (st) { return !P.some(function (x) { return (x.drv === c.drv || x.veh === c.veh) && x.start < st + c.dur && x.start + x.dur > st; }); })[0] || 13; c.why = 'ADR : Pascal, décalé après RL-ADR90'; commit(c.id + ' décalée à ' + hh(c.start) + ', client prévenu', { who: 'Pascal', txt: c.id + ' décalée à ' + hh(c.start) + ' (conflit ADR). Message envoyé à ' + cliNom(c.cli) + '.' }); },
   planvalid: function () {
     S.planValidated = true; planCourses().forEach(function (c) { c.st = 'planifiee'; });
     ui.modal = planMessages();
-    commit('Planning validé : missions et rappels envoyés', { who: 'Pascal', txt: 'Planning de mardi validé : ' + planCourses().length + ' missions envoyées aux livreurs, rappels envoyés aux clients.' });
+    commit('Planning validé : missions et rappels envoyés', { who: 'Pascal', txt: 'Planning de mercredi validé : ' + planCourses().length + ' missions envoyées, rappels envoyés aux clients.' });
   },
   planmsgs: function () { ui.modal = planMessages(); render(); },
-  valider: function (el) { var c = byId(el.dataset.id); c.bill = 'prete'; commit(c.id + ' contrôlée, prête à facturer', { who: 'Zoé', txt: c.id + ' contrôlée (CMR, réserves, attente). Prête à facturer.' }); },
+  valider: function (el) { var c = byId(el.dataset.id); c.bill = 'prete'; commit(c.id + ' contrôlée, prête à facturer', { who: 'Zoé', txt: c.id + ' contrôlée (e-CMR, réserves, attente). Prête pour la facture de fin de mois.' }); },
+  setprice: function (el) {
+    var c = byId(el.dataset.id), v = Number(document.getElementById('px-' + c.id).value);
+    if (!v) { toast('Saisir un prix'); return; }
+    c.price = v; c.bill = billIssues(c).length ? 'bloquee' : 'a_controler';
+    commit('Prix ajouté sur ' + c.id, { who: 'Zoé', txt: 'Prix manquant complété sur ' + c.id + ' (' + eur(v) + ').' });
+  },
+  setcli: function (el) {
+    var c = byId(el.dataset.id); c.cli = document.getElementById('cl-' + c.id).value; c.bill = billIssues(c).length ? 'bloquee' : 'a_controler';
+    commit(c.id + ' rattachée à ' + cliNom(c.cli), { who: 'Zoé', txt: c.id + ' rattachée au client ' + cliNom(c.cli) + '.' });
+  },
   relance: function (el) {
-    var c = byId(el.dataset.id);
-    toast('Notification envoyée à ' + DRIVERS[c.drv].nom + ' : « Photo de la CMR ' + c.id + ' manquante »');
-    var cid = c.id; setTimeout(function () { load(); c = byId(cid); c.docs.cmr = true; c.docs.sign = true; c.bill = 'a_controler'; commit('CMR ' + c.id + ' reçue de ' + DRIVERS[c.drv].nom, { who: DRIVERS[c.drv].nom, txt: 'CMR de ' + c.id + ' photographiée et transmise.' }); }, 1500);
+    var cid = el.dataset.id, c = byId(cid);
+    toast('Notification envoyée à ' + drvNom(c) + ' : « e-CMR ' + cid + ' manquante »');
+    setTimeout(function () { load(); var x = byId(cid); x.docs.cmr = true; x.docs.sign = true; x.bill = billIssues(x).length ? 'bloquee' : 'a_controler'; commit('CMR ' + cid + ' reçue de ' + drvNom(x), { who: drvNom(x), txt: 'CMR de ' + cid + ' photographiée et transmise.' }); }, 1500);
   },
   invprev: function (el) {
     var cli = el.dataset.cli, L = S.courses.filter(function (c) { return c.cli === cli && c.bill === 'prete'; });
-    var n = 'FA-2026-12-' + String(S.nextInv).padStart(3, '0');
-    ui.modal = '<h3>Aperçu de la facture</h3>' + invoiceHtml(cli, L, n) + '<div class="row" style="margin-top:14px"><button class="btn" data-a="closemodal">Annuler</button><span class="sp"></span><button class="btn p" data-a="emit" data-cli="' + cli + '">📤 Émettre et envoyer (via Dashdoc au démarrage)</button></div>';
+    ui.modal = '<h3>Facture de fin de mois · aperçu</h3>' + invoiceHtml(cli, L, '2026-' + S.nextInv) + '<div class="row" style="margin-top:14px"><button class="btn" data-a="closemodal">Annuler</button><span class="sp"></span><button class="btn p" data-a="emit" data-cli="' + cli + '">📤 Émettre et envoyer (plateforme agréée)</button></div>';
     render();
   },
   emit: function (el) {
     var cli = el.dataset.cli, L = S.courses.filter(function (c) { return c.cli === cli && c.bill === 'prete'; });
-    var n = 'FA-2026-12-' + String(S.nextInv++).padStart(3, '0');
+    var n = '2026-' + (S.nextInv++);
     var ht = L.reduce(function (s, c) { return s + c.price + waitFee(c); }, 0);
     L.forEach(function (c) { c.bill = 'facturee'; c.inv = n; });
-    S.invoices.push({ n: n, cli: cli, date: '14/12', ht: ht, st: 'emise', courses: L.map(function (c) { return c.id; }), due: '13/01' });
+    S.invoices.push({ n: n, cli: cli, date: '2026-12-31', ht: ht, st: 'emise', relances: [] });
     ui.modal = '';
-    commit('Facture ' + n + ' émise · visible dans l’espace ' + CLIENTS[cli].nom, { who: 'Zoé', txt: 'Facture ' + n + ' émise (' + eur(ht) + ' HT) avec ' + L.length + ' CMR jointe(s). Visible dans l’espace client.' });
+    commit('Facture ' + n + ' émise · visible dans l’espace ' + cliNom(cli), { who: 'Zoé', txt: 'Facture ' + n + ' émise (' + eur(ht) + ' HT) avec ' + L.length + ' e-CMR jointe(s).' });
   },
-  paid: function (el) { var i = S.invoices.filter(function (x) { return x.n === el.dataset.n; })[0]; i.st = 'payee'; commit('Facture ' + i.n + ' marquée payée', { who: 'Zoé', txt: 'Règlement reçu : ' + i.n + '.' }); },
+  relprev: function (el) {
+    var i = invByN(el.dataset.n), t = el.dataset.t;
+    ui.modal = '<h3>📨 Relance ' + t + ' · facture ' + i.n + '</h3><div class="msg mail">À : comptabilité ' + cliNom(i.cli) + '\nObjet : ' + (t === 'J+30' ? 'Rappel' : 'Second rappel') + ' · facture Best Express ' + i.n + '\n\nBonjour,\nSauf erreur de notre part, la facture ' + i.n + ' du ' + frDate(i.date) + ' (' + eur(i.ht * 1.2, 1) + ' TTC), échue le ' + frDate(addDays(i.date, 30)) + ', reste à régler.\n' + (t === 'J+45' ? 'Sans règlement sous 8 jours, les pénalités de retard et l’indemnité forfaitaire de 40 € s’appliqueront.\n' : '') + 'La facture et ses e-CMR sont dans votre espace Best Express.\n\nZoé · Best Express</div><div class="row" style="margin-top:12px"><button class="btn" data-a="closemodal">Annuler</button><span class="sp"></span><button class="btn p" data-a="relsend" data-n="' + i.n + '" data-t="' + t + '">Envoyer la relance</button></div>';
+    render();
+  },
+  relsend: function (el) { var i = invByN(el.dataset.n); i.relances.push({ t: el.dataset.t, at: '15/12' }); ui.modal = ''; commit('Relance ' + el.dataset.t + ' envoyée pour ' + i.n, { who: 'Zoé', txt: 'Relance ' + el.dataset.t + ' envoyée à ' + cliNom(i.cli) + ' (facture ' + i.n + ').' }); },
+  paid: function (el) { var i = invByN(el.dataset.n); i.st = 'payee'; commit('Règlement pointé : ' + i.n, { who: 'Zoé', txt: 'Règlement reçu et pointé : ' + i.n + '.' }); },
+  parcdone: function (el) {
+    var d = el.dataset, obj = d.kind === 'veh' ? VEH[d.k] : DRIVERS[d.k];
+    obj[d.f] = addDays(TODAY_ISO, Number(d.n));
+    commit('Échéance enregistrée, prochaine le ' + frDate(obj[d.f]), { who: 'Zoé', txt: 'Échéance mise à jour (' + (obj.immat || obj.nom) + ').' });
+  },
   showinv: function (el) {
-    var i = S.invoices.filter(function (x) { return x.n === el.dataset.n; })[0];
+    var i = invByN(el.dataset.n);
     var L = S.courses.filter(function (c) { return c.inv === i.n; });
-    ui.modal = L.length ? invoiceHtml(i.cli, L, i.n) + '<div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn" data-a="closemodal">Fermer</button></div>' : '<h3>' + i.n + '</h3><p class="muted">Facture historique (fictive) : ' + eur(i.ht) + ' HT.</p><div class="row"><span class="sp"></span><button class="btn" data-a="closemodal">Fermer</button></div>';
+    ui.modal = (L.length ? invoiceHtml(i.cli, L, i.n) : '<h3>Facture ' + i.n + '</h3><p class="muted">Facture fictive de ' + eur(i.ht) + ' HT du ' + frDate(i.date) + ', avec ses e-CMR.</p>') + '<div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn" data-a="closemodal">Fermer</button></div>';
     render();
   }
 };
@@ -628,16 +884,20 @@ document.addEventListener('click', function (e) {
 document.addEventListener('change', function (e) {
   var el = e.target, f = el.dataset && el.dataset.f; if (!f) return;
   if (f === 'switchcli') { go('#/client/' + el.value + '/suivi'); return; }
+  if (f === 'autorelance') { S.autoRelance = el.checked; commit(el.checked ? 'Relances automatiques activées' : 'Relances automatiques désactivées'); return; }
+  if (f === 'gaz') { S.gaz[el.dataset.k] = el.checked; CLIENTS[el.dataset.k].gaz = el.checked; commit('Surcharge gazole ' + (el.checked ? 'activée' : 'désactivée') + ' pour ' + CLIENTS[el.dataset.k].nom); return; }
   if (f.indexOf('param.') === 0) { S.params[f.slice(6)] = Number(el.value); commit('Paramètre mis à jour, calculs refaits'); return; }
   if (f.indexOf('req.') === 0) {
-    var r = S.requests.filter(function (x) { return x.id === el.dataset.id; })[0], k = f.slice(4);
+    var r = reqById(el.dataset.id), k = f.slice(4);
     r[k] = el.type === 'checkbox' ? el.checked : (k === 'km' ? Number(el.value) : el.value);
-    var c = costOf(r.km, r.veh, { adr: r.adr, urg: r.urg }); r.price = Math.round(c.conseil / 5) * 5;
+    if (r.clientPrice == null) r.price = Math.round(gridPrice(r.cli, r.km, { adr: r.adr, urg: r.urg }).total / 5) * 5;
     ui.chiffrage = r.id; commit(); return;
   }
   if (f.indexOf('plan.') === 0) {
-    var cc = byId(el.dataset.id); cc[f.slice(5)] = el.value; cc.why = 'Choix de Pascal'; ui.sel = cc.id;
-    commit(); return;
+    var cc = byId(el.dataset.id);
+    if (f === 'plan.drv' && el.value === 'sub') { cc.sub = { partner: 'Transports Partenaire Vexin', cost: Math.round((cc.price || 0) * 0.82) }; cc.drv = null; cc.veh = null; cc.why = 'Sous-traitée par Pascal'; }
+    else { if (f === 'plan.drv' && cc.sub) { cc.sub = null; cc.veh = null; } cc[f.slice(5)] = el.value || null; cc.why = 'Choix de Pascal'; }
+    ui.sel = cc.id; commit(); return;
   }
 });
 window.addEventListener('hashchange', function () { ui.modal = ''; render(); window.scrollTo(0, 0); });
