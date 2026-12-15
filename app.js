@@ -5,7 +5,7 @@
 (function () {
 'use strict';
 
-var KEY = 'bx-maquette-v2';
+var KEY = 'bx-maquette-v3';
 var EMBED = /embed=1/.test(location.search);
 var bc = ('BroadcastChannel' in window) ? new BroadcastChannel('bx-maquette') : null;
 var TODAY = '15/12', TOMORROW = '16/12', TODAY_ISO = '2026-12-15';
@@ -51,14 +51,27 @@ function defaultParams() {
   };
 }
 
+/* ---------- Archives de novembre (fictives) ---------- */
+function archiveHist() {
+  var INV = { sf: '2026-340', tn: '2026-341', cv: '2026-345', pm: '2026-352', ec: '2026-361', am: '2026-338', na: '2026-339', rl: '2026-350' };
+  var D = { sf: ['SF', 'Caen, port'], tn: ['TN', 'Le Havre, terminal de France'], cv: ['CV', 'Gennevilliers, port'], pm: ['PM', 'Amiens, plateforme santé'], ec: ['EC', 'Louviers puis Évreux'], am: ['AM', 'Lisieux, ZA'], na: ['NA', 'Beauvais, ZAC'], rl: ['RL', 'Dieppe, port'] };
+  var ks = Object.keys(D), out = [];
+  for (var i = 0; i < 48; i++) {
+    var k = ks[(i * 3) % ks.length], j = 2 + Math.floor(i * 26 / 48);
+    out.push({ id: D[k][0] + '-' + (4100 + i), cli: k, date: (j < 10 ? '0' : '') + j + '/11', to: D[k][1], scan: i % 3 !== 0, inv: INV[k] });
+  }
+  return out;
+}
+
 /* ---------- État initial ---------- */
 function initialState() {
   var c = [];
   function add(o) { c.push(Object.assign({ docs: {}, wait: 0, waitLog: [], reserve: '', bill: null, date: TODAY }, o)); }
   var OK = function () { return { cmr: true, photo: true, sign: true }; };
+  var SCAN = function () { return { cmr: true, photo: true, scan: true, stamp: true }; };
   // ---- Aujourd'hui, mardi 15/12 : 13 courses
   add({ id: 'SF-5521', cli: 'sf', from: 'Grand-Quevilly, dépôt', to: 'Caen, port', goods: '12 palettes', veh: 'v8', drv: 'julien', slot: '5h30', eta: '8h00', limit: 'avant 8h30', km: 270, price: 470, st: 'livree', delivered: '8h20', docs: OK() });
-  add({ id: 'TN-0412', cli: 'tn', from: 'Rouen, port, hangar 7', to: 'Le Havre, terminal de France', goods: '8 palettes', veh: 'v3', drv: 'sofiane', slot: '5h45', eta: '7h45', limit: 'avant 8h00', km: 190, price: 360, st: 'livree', delivered: '8h05', docs: OK(), wait: 50, waitLog: ['7h46 → 8h36 au Havre'] });
+  add({ id: 'TN-0412', cli: 'tn', from: 'Rouen, port, hangar 7', to: 'Le Havre, terminal de France', goods: '8 palettes', veh: 'v3', drv: 'sofiane', slot: '5h45', eta: '7h45', limit: 'avant 8h00', km: 190, price: 360, st: 'livree', delivered: '8h05', docs: SCAN(), wait: 50, waitLog: ['7h46 → 8h36 au Havre'] });
   add({ id: 'PM-118', cli: 'pm', from: 'Grand-Quevilly, dépôt', to: 'Amiens, plateforme santé', goods: '6 palettes +2/+8 °C', veh: 'v4', drv: 'samir', slot: '6h00', eta: '10h30', limit: 'avant 11h00', km: 260, price: 620, st: 'en_route', need: 'FR' });
   add({ id: 'EC-T08', cli: 'ec', from: 'Elbeuf, entrepôt Caux', to: 'Louviers puis Évreux', goods: 'Tournée régulière · 14 colis', veh: 'v1', drv: 'thomas', slot: '7h00', eta: '10h00', limit: 'avant 10h30', km: 110, price: 230, st: 'sur_place', model: 'Tournée Elbeuf, Louviers, Évreux' });
   add({ id: 'CV-3301', cli: 'cv', from: 'Le Trait, ZI', to: 'Rouen rive gauche', goods: '3 palettes', veh: 'v6', drv: 'nicolas', slot: '7h30', eta: '8h45', limit: 'avant 9h00', km: 60, price: 150, st: 'livree', delivered: '8h40', docs: OK() });
@@ -71,7 +84,7 @@ function initialState() {
   add({ id: 'PM-119', cli: 'pm', from: 'Grand-Quevilly, dépôt', to: 'Rouen, CHU', goods: '2 palettes +2/+8 °C', veh: 'v4', drv: 'samir', slot: '15h00', eta: '15h40', limit: 'avant 16h00', km: 30, price: 150, st: 'planifiee', need: 'FR' });
   add({ id: 'TN-0414', cli: 'tn', from: 'Le Havre, terminal de France', to: 'Rouen, port, hangar 7', goods: '7 palettes (retour chargé)', veh: 'v3', drv: 'sofiane', slot: '9h30', eta: '11h15', limit: 'avant 12h00', km: 95, price: 210, st: 'en_route' });
   // ---- Jours précédents, côté facturation
-  add({ id: 'AM-7695', cli: 'am', date: '14/12', from: 'Grand-Quevilly, dépôt', to: 'Lisieux, ZA', goods: '9 palettes', veh: 'v7', drv: 'yanis', km: 190, price: 210, st: 'livree', delivered: '9h50', docs: OK() });
+  add({ id: 'AM-7695', cli: 'am', date: '14/12', from: 'Grand-Quevilly, dépôt', to: 'Lisieux, ZA', goods: '9 palettes', veh: 'v7', drv: 'yanis', km: 190, price: 210, st: 'livree', delivered: '9h50', docs: SCAN() });
   add({ id: 'EC-T07', cli: 'ec', date: '14/12', from: 'Elbeuf, entrepôt Caux', to: 'Louviers puis Évreux', goods: 'Tournée régulière · 12 colis', veh: 'v1', drv: 'thomas', km: 110, price: null, st: 'livree', delivered: '10h05', docs: OK(), model: 'Tournée Elbeuf, Louviers, Évreux' });
   add({ id: 'NA-2281', cli: 'na', date: '11/12', from: 'Rouen, port', to: 'Beauvais, ZAC', goods: '8 palettes', veh: 'v8', drv: 'julien', km: 170, price: 250, st: 'livree', delivered: '14h40', docs: { cmr: false, photo: true, sign: false } });
   add({ id: 'XX-0007', cli: null, date: '10/12', from: 'Rouen, port', to: 'Yvetot', goods: '2 palettes', veh: 'v6', drv: 'nicolas', km: 80, price: 160, st: 'livree', delivered: '11h10', docs: OK() });
@@ -79,7 +92,7 @@ function initialState() {
    ['TN-0404', 'tn', '09/12', 'Le Havre, terminal de France', 190, 360], ['TN-0408', 'tn', '10/12', 'Vernon, parc des Douers', 100, 190],
    ['CV-3295', 'cv', '10/12', 'Gennevilliers, port', 280, 560], ['PM-112', 'pm', '09/12', 'Amiens, plateforme santé', 260, 620],
    ['AM-7688', 'am', '10/12', 'Lisieux, ZA', 190, 210], ['RL-ADR85', 'rl', '10/12', 'Dieppe, port', 150, 390]].forEach(function (x) {
-    add({ id: x[0], cli: x[1], date: x[2], from: 'Rouen, port', to: x[3], goods: 'palettes', veh: 'v3', drv: 'sofiane', km: x[4], price: x[5], st: 'livree', delivered: '10h00', docs: OK(), bill: 'prete' });
+    add({ id: x[0], cli: x[1], date: x[2], from: 'Rouen, port', to: x[3], goods: 'palettes', veh: 'v3', drv: 'sofiane', km: x[4], price: x[5], st: 'livree', delivered: '10h00', docs: /^(SF-5512|TN-0404|CV-3295|AM-7688)$/.test(x[0]) ? SCAN() : OK(), bill: 'prete' });
   });
   // ---- Planning de demain (mercredi 16/12) : 13 courses confirmées
   var P = [
@@ -104,7 +117,7 @@ function initialState() {
   c.forEach(function (x) { if (x.st === 'livree' && x.bill !== 'prete') x.bill = billIssues(x).length ? 'bloquee' : 'a_controler'; });
 
   return {
-    v: 2, clock: '09:40', params: defaultParams(), courses: c, tourStep: 0, planValidated: false,
+    v: 3, clock: '09:40', archive: archiveHist(), params: defaultParams(), courses: c, tourStep: 0, planValidated: false,
     drivers: JSON.parse(JSON.stringify(DRV0)), veh: JSON.parse(JSON.stringify(VEH0)),
     gaz: { sf: true, tn: false, cv: true, am: false, na: false, ec: true, rl: true, pm: false },
     waitOn: null, waitStart: '', sig: {},
@@ -143,7 +156,7 @@ function initialState() {
 var S;
 function load() {
   try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; }
-  if (!S || S.v !== 2) { S = initialState(); persist(); }
+  if (!S || S.v !== 3) { S = initialState(); persist(); }
   DRIVERS = S.drivers; VEH = S.veh;
   Object.keys(CLIENTS).forEach(function (k) { CLIENTS[k].gaz = !!S.gaz[k]; });
 }
@@ -218,12 +231,17 @@ var BILL = { a_controler: ['À contrôler', 'st-or'], bloquee: ['Bloquée', 'st-
 function pill(map, k) { var v = map[k] || [k, 'st-gris']; return '<span class="pill ' + v[1] + '">' + esc(v[0]) + '</span>'; }
 
 function docSvg(kind, ok) {
+  if (kind === 'scan') return '<svg width="54" height="70" viewBox="0 0 54 70" aria-hidden="true"><rect x="5" y="5" width="44" height="60" fill="#fbf8f1" stroke="#9aa4ae" transform="rotate(-2 27 35)"/><text x="9" y="15" font-size="8" font-weight="700" fill="#555">CMR</text>' + [22, 28, 34].map(function (y) { return '<line x1="9" y1="' + y + '" x2="45" y2="' + y + '" stroke="#cfd5db" stroke-width="2"/>'; }).join('') + '<rect x="22" y="42" width="24" height="16" rx="2" fill="none" stroke="#2f5fb3" stroke-width="1.6" transform="rotate(-8 34 50)"/><text x="25" y="53" font-size="6" font-weight="700" fill="#2f5fb3" transform="rotate(-8 34 50)">REÇU</text><path d="M3 3 h8 M3 3 v8 M51 3 h-8 M51 3 v8 M3 67 h8 M3 67 v-8 M51 67 h-8 M51 67 v-8" stroke="#F2B81E" stroke-width="2" fill="none"/></svg>';
+  if (kind === 'stamp') return '<svg width="70" height="54" viewBox="0 0 70 54" aria-hidden="true"><rect x="1" y="1" width="68" height="52" rx="4" fill="#fff" stroke="#9aa4ae"/><rect x="12" y="12" width="46" height="26" rx="3" fill="none" stroke="#2f5fb3" stroke-width="2" transform="rotate(-6 35 25)"/><text x="19" y="29" font-size="10" font-weight="700" fill="#2f5fb3" transform="rotate(-6 35 25)">REÇU ✓</text><path d="M14 46 q8 -8 14 0 t14 -3 t14 3" stroke="#1E6FA3" stroke-width="1.6" fill="none"/></svg>';
   if (kind === 'cmr') return '<svg width="54" height="70" viewBox="0 0 54 70" aria-hidden="true"><rect x="5" y="5" width="44" height="60" fill="#fff" stroke="#9aa4ae"/><text x="9" y="15" font-size="8" font-weight="700" fill="#9D2015">e-CMR</text>' + [22, 28, 34, 40].map(function (y) { return '<line x1="9" y1="' + y + '" x2="45" y2="' + y + '" stroke="#cfd5db" stroke-width="2"/>'; }).join('') + (ok ? '<path d="M10 56 q6 -8 10 0 t10 -2 t10 2" stroke="#1E6FA3" stroke-width="1.6" fill="none"/>' : '') + '</svg>';
   if (kind === 'photo') return '<svg width="70" height="54" viewBox="0 0 70 54" aria-hidden="true"><rect x="1" y="1" width="68" height="52" rx="4" fill="#eaf4fb"/><rect x="10" y="22" width="22" height="20" fill="#c9a26a"/><rect x="36" y="22" width="22" height="20" fill="#b88f55"/><rect x="8" y="42" width="52" height="5" fill="#8a6a3c"/><circle cx="56" cy="11" r="5" fill="#F2B81E"/></svg>';
   return '<svg width="70" height="54" viewBox="0 0 70 54" aria-hidden="true"><rect x="1" y="1" width="68" height="52" rx="4" fill="#fff" stroke="#9aa4ae"/><path d="M10 36 q8 -14 14 0 t14 -4 t14 4 t8 -6" stroke="#1E6FA3" stroke-width="2" fill="none"/><line x1="8" y1="44" x2="62" y2="44" stroke="#cfd5db"/></svg>';
 }
 function docsBlock(c) {
   var d = c.docs || {};
+  if (d.scan) return '<button class="doc" data-a="viewcmr" data-id="' + c.id + '">' + docSvg('scan') + 'CMR tamponnée (scan)</button>' +
+    '<button class="doc ' + (d.photo ? '' : 'miss') + '" data-a="viewdoc" data-id="' + c.id + '">' + docSvg('photo') + (d.photo ? 'Photo livraison' : 'Pas de photo') + '</button>' +
+    '<button class="doc" data-a="viewcmr" data-id="' + c.id + '">' + docSvg('stamp') + 'Cachet destinataire</button>';
   return '<button class="doc ' + (d.cmr ? '' : 'miss') + '" data-a="viewcmr" data-id="' + c.id + '">' + docSvg('cmr', d.cmr) + (d.cmr ? 'e-CMR signée' : 'CMR manquante') + '</button>' +
     '<button class="doc ' + (d.photo ? '' : 'miss') + '" data-a="viewdoc" data-id="' + c.id + '">' + docSvg('photo') + (d.photo ? 'Photo livraison' : 'Pas de photo') + '</button>' +
     '<button class="doc ' + (d.sign ? '' : 'miss') + '" data-a="viewcmr" data-id="' + c.id + '">' + docSvg('sign') + (d.sign ? 'Signature' : 'Pas de signature') + '</button>';
@@ -264,6 +282,7 @@ function viewHome() {
     ['✅', 'Devis accepté qui devient une course tout seul', 'exploitation/demandes'],
     ['⏱️', 'Temps d’attente horodaté et facturé', 'livreur/mehdi'],
     ['✍️', 'CMR électronique signée sur le téléphone', 'livreur/mehdi'],
+    ['📷', 'CMR papier tamponnée scannée sur place, archivée toute seule', 'exploitation/archives'],
     ['📱', 'Application livreur gratuite : statuts, photos, incidents', 'livreur/mehdi'],
     ['🚧', 'Alertes avant facture : sans prix, sans CMR, sans client', 'exploitation/facturation'],
     ['🔧', 'Rappels contrôle technique, chronotachygraphe, visite médicale', 'exploitation/parc'],
@@ -291,10 +310,10 @@ function viewExploit(tab) {
   var nReq = S.requests.filter(function (r) { return r.st === 'nouvelle' || r.st === 'pdf'; }).length;
   var nBill = S.courses.filter(function (c) { return c.bill === 'a_controler' || c.bill === 'bloquee'; }).length;
   var nParc = parcAlerts().filter(function (a) { return a.lvl === 'r'; }).length;
-  var T = [['jour', '📍 Aujourd’hui', 0], ['demandes', '📲 Demandes et chiffrage', nReq], ['planning', '🗓️ Planning du soir', 0], ['facturation', '🧾 Facturation · Zoé', nBill], ['parc', '🔧 Parc et échéances', nParc], ['tableau', '📊 Tableau de bord', 0], ['parametres', '⚙️ Grilles et paramètres', 0]];
+  var T = [['jour', '📍 Aujourd’hui', 0], ['demandes', '📲 Demandes et chiffrage', nReq], ['planning', '🗓️ Planning du soir', 0], ['facturation', '🧾 Facturation · Zoé', nBill], ['archives', '🗂️ Archives CMR', 0], ['parc', '🔧 Parc et échéances', nParc], ['tableau', '📊 Tableau de bord', 0], ['parametres', '⚙️ Grilles et paramètres', 0]];
   var h = '<div class="row"><h1 style="margin:0">Exploitation</h1><span class="pill st-bord">Pascal + Zoé</span><span class="sp"></span><span class="muted">Mardi 15 décembre · ' + S.clock + '</span></div>';
   h += '<div class="tabs">' + T.map(function (t) { return '<button data-a="go" data-h="#/exploitation/' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + (t[2] ? '<span class="n">' + t[2] + '</span>' : '') + '</button>'; }).join('') + '</div>';
-  h += ({ jour: exToday, demandes: exRequests, planning: exPlanning, facturation: exBilling, parc: exParc, tableau: exDash, parametres: exParams }[tab] || exToday)();
+  h += ({ jour: exToday, demandes: exRequests, planning: exPlanning, facturation: exBilling, archives: exArchives, parc: exParc, tableau: exDash, parametres: exParams }[tab] || exToday)();
   return h;
 }
 
@@ -476,7 +495,7 @@ function exBilling() {
     '<div class="card kpi b"><div class="v">' + C.filter(function (c) { return c.bill === 'bloquee'; }).length + '</div><div class="l">🚧 bloquées avant facture</div></div>' +
     '<div class="card kpi c"><div class="v">' + ready.length + '</div><div class="l">🧾 prêtes pour la facture de fin de mois</div></div>' +
     '<div class="card kpi g"><div class="v">' + eur(late.reduce(function (s, i) { return s + i.ht; }, 0)) + '</div><div class="l">📨 en retard de paiement (HT)</div></div></div>';
-  h += '<div class="alert b" style="margin-top:12px">ℹ️ <span>Fini la saisie après coup dans Dashdoc : chaque course livrée arrive ici avec l’e-CMR signée, les photos, l’heure de livraison et l’attente horodatée. Une course ne passe en facture que si <b>prix, CMR et client</b> sont là.</span></div>';
+  h += '<div class="alert b" style="margin-top:12px">ℹ️ <span>Fini la saisie après coup dans Dashdoc : chaque course livrée arrive ici avec sa CMR (e-CMR signée ou CMR papier tamponnée scannée sur place), les photos, l’heure de livraison et l’attente horodatée. Une course ne passe en facture que si <b>prix, CMR et client</b> sont là.</span></div>';
   h += '<h3 style="margin-top:18px">1 · Contrôler</h3>';
   if (!ctrl.length) h += '<div class="card muted">Rien à contrôler. Les prochaines courses livrées arriveront ici automatiquement.</div>';
   h += '<div class="grid g2">' + ctrl.map(function (c) {
@@ -643,6 +662,37 @@ function clientCourseCard(c) {
     (c.st === 'livree' ? '<div style="margin-top:10px">' + docsBlock(c) + '</div>' : '') + '</div>';
 }
 
+/* ----- Archives CMR ----- */
+function archRows() {
+  var live = S.courses.filter(function (c) { return c.st === 'livree' && c.docs && c.docs.cmr && c.cli; }).map(function (c) {
+    return { id: c.id, cli: c.cli, date: c.date, to: c.to, scan: !!c.docs.scan, inv: c.inv || '', live: true };
+  });
+  return live.concat(S.archive || []);
+}
+function exArchives() {
+  var f = ui.arch || (ui.arch = { cli: '', mois: '', q: '' });
+  var all = archRows(), R = all.filter(function (r) {
+    return (!f.cli || r.cli === f.cli) && (!f.mois || r.date.slice(3) === f.mois) && (!f.q || (r.id + ' ' + r.to + ' ' + cliNom(r.cli)).toLowerCase().indexOf(f.q.toLowerCase()) >= 0);
+  });
+  var miss = S.courses.filter(function (c) { return c.st === 'livree' && (!c.docs || !c.docs.cmr); });
+  var h = '<div class="grid g4">' +
+    '<div class="card kpi c"><div class="v">' + all.length + '</div><div class="l">🗂️ CMR archivées</div></div>' +
+    '<div class="card kpi g"><div class="v">' + all.filter(function (r) { return r.scan; }).length + '</div><div class="l">📷 CMR papier scannées sur place</div></div>' +
+    '<div class="card kpi b"><div class="v">' + all.filter(function (r) { return !r.scan; }).length + '</div><div class="l">✍️ e-CMR signées au doigt</div></div>' +
+    '<div class="card kpi o"><div class="v">' + miss.length + '</div><div class="l">⬜ CMR manquante (' + miss.map(function (c) { return c.id; }).join(', ') + ')</div></div></div>';
+  h += '<div class="alert b" style="margin-top:12px">ℹ️ <span>Plus d’archivage à la main : chaque CMR est <b>classée toute seule</b> par client, par mois et par course, <b>jointe à la facture</b> et <b>conservée 10 ans</b> avec sauvegarde. L’original papier va dans la bannette, puis dans la boîte du mois.</span></div>';
+  h += '<div class="card" style="margin-top:12px"><div class="row">' +
+    '<label>Client <select data-f="arch.cli"><option value="">Tous</option>' + Object.keys(CLIENTS).map(function (k) { return '<option value="' + k + '"' + (f.cli === k ? ' selected' : '') + '>' + CLIENTS[k].nom + '</option>'; }).join('') + '</select></label>' +
+    '<label>Mois <select data-f="arch.mois"><option value="">Tous</option><option value="12"' + (f.mois === '12' ? ' selected' : '') + '>Décembre 2026</option><option value="11"' + (f.mois === '11' ? ' selected' : '') + '>Novembre 2026</option></select></label>' +
+    '<label>🔎 <input type="search" data-f="arch.q" value="' + esc(f.q) + '" placeholder="N° de course, ville…" style="font:inherit;padding:6px;border:1px solid var(--ligne);border-radius:8px"></label>' +
+    '<span class="sp"></span><button class="btn p" data-a="archzip">📦 Exporter en ZIP (' + R.length + ')</button></div>' +
+    '<div class="tscroll" style="margin-top:10px"><table><tr><th>Date</th><th>Course</th><th>Client</th><th>Livraison</th><th>Document</th><th>Facture</th><th></th></tr>' +
+    R.slice(0, 60).map(function (r, i) {
+      return '<tr><td>' + esc(r.date) + '</td><td><b>' + esc(r.id) + '</b></td><td>' + cliNom(r.cli) + '</td><td>' + esc(r.to) + '</td><td>' + (r.scan ? '📷 CMR papier scannée' : '✍️ e-CMR signée') + '</td><td>' + (r.inv ? '<span class="pill st-vert">' + r.inv + '</span>' : '<span class="pill st-or">à facturer</span>') + '</td><td><button class="btn s" data-a="' + (r.live ? 'viewcmr' : 'viewarch') + '" data-id="' + esc(r.id) + '">👁️ Voir</button></td></tr>';
+    }).join('') + '</table></div>' + (R.length > 60 ? '<p class="note">60 premières lignes affichées sur ' + R.length + '.</p>' : '') + (!R.length ? '<p class="muted">Aucune CMR pour ce filtre.</p>' : '') + '</div>';
+  return h;
+}
+
 /* ----- Livreur ----- */
 function tourSteps() {
   return [
@@ -654,7 +704,7 @@ function tourSteps() {
     { btn: '✅ Livraison terminée · envoyer à Zoé', t: '12:12', cls: 'g', do: function () { var c = byId('SF-5522'); c.st = 'livree'; c.delivered = '12h12'; c.bill = billIssues(c).length ? 'bloquee' : 'a_controler'; }, feed: 'SF-5522 livrée. e-CMR, photo et attente transmises à Zoé.', toast: 'SF-5522 livrée · documents chez Zoé' },
     { btn: '🚚 Je pars vers Vernon', t: '12:15', do: function () { set(['TN-0413'], 'en_route'); }, feed: 'Mehdi en route vers Vernon (TN-0413).' },
     { btn: '📍 Arrivé à Vernon', t: '12:58', do: function () { set(['TN-0413'], 'sur_place'); }, feed: 'Mehdi arrivé à Vernon (TN-0413).' },
-    { btn: '✍️ Valider l’e-CMR signée', t: '13:08', sign: 'TN-0413', do: function () { var c = byId('TN-0413'); c.docs.cmr = true; c.docs.sign = true; c.docs.photo = true; }, feed: 'e-CMR de TN-0413 signée.' },
+    { btn: '📷 Scanner la CMR papier tamponnée', t: '13:08', scan: 'TN-0413', do: function () { var c = byId('TN-0413'); c.docs = { cmr: true, photo: true, scan: true, stamp: true }; }, feed: 'CMR papier de TN-0413 tamponnée, scannée sur place (2 pages) et transmise à Zoé.', toast: 'CMR de TN-0413 scannée · Zoé peut facturer' },
     { btn: '✅ Livraison terminée · envoyer à Zoé', t: '13:10', cls: 'g', do: function () { var c = byId('TN-0413'); c.st = 'livree'; c.delivered = '13h10'; c.bill = billIssues(c).length ? 'bloquee' : 'a_controler'; }, feed: 'TN-0413 livrée. Documents transmis à Zoé.', toast: 'TN-0413 livrée · documents chez Zoé' },
     { btn: '⏹ Fin de journée · rendre le véhicule', t: '17:30', do: function () { }, feed: 'Mehdi a pointé sa fin de journée (heures transmises pour la paie).' }
   ];
@@ -680,6 +730,7 @@ function viewDriver(d) {
     var waiting = S.waitOn === cc.id;
     if (cc.st === 'sur_place') h += '<div class="stop" style="background:var(--or-l)">' + (waiting ? '<b>⏱️ Attente en cours depuis ' + S.waitStart + '</b><button class="bigbtn b" data-a="waitstop">⏹ Fin de l’attente</button>' : '<button class="btn" style="width:100%" data-a="waitstart">⏱️ Début de l’attente (horodaté)</button>' + (cc.wait ? '<br><small>Attente enregistrée : ' + cc.wait + ' min (' + esc(cc.waitLog.join(', ')) + ')</small>' : '')) + '</div>';
     if (cur.sign && !waiting) h += '<div class="stop"><b>✍️ Signature du réceptionnaire</b><br><small>Il signe avec le doigt : l’e-CMR est générée et jointe à la facture.</small><canvas id="sigpad" width="320" height="120" style="width:100%;height:120px;border:1px dashed var(--gris);border-radius:8px;touch-action:none;background:#fff;margin-top:6px"></canvas><button class="btn s" data-a="sigclear">Effacer</button></div>';
+    if (cur.scan && !waiting) h += '<div class="stop"><b>📷 CMR papier tamponnée par le client</b><br><small>Le destinataire a son propre bon : on photographie la CMR avec son cachet. Recadrage automatique, 2 pages.</small><div class="row" style="margin-top:6px;justify-content:center;gap:10px">' + docSvg('scan') + docSvg('scan') + '</div><small>✅ Lisible · ✅ cachet détecté · Zoé pourra facturer tout de suite</small></div>';
     if (!waiting) h += '<button class="bigbtn ' + (cur.cls || '') + '" data-a="step">' + cur.btn + '</button>';
     h += '<div class="minibtns"><button data-a="incident">⚠️ Signaler un problème</button><button data-a="nav">🗺️ Itinéraire</button><button data-a="call">📞 Contact site</button><button data-a="offline">📶 Hors connexion</button></div>';
   } else {
@@ -688,7 +739,7 @@ function viewDriver(d) {
   h += '<p class="note">Application web gratuite, sans coût par chauffeur. Une course à la fois, gros boutons utilisables avec des gants.</p></div></div>';
   return h;
 }
-function docsMini(c) { var d = c.docs; return '<small>' + (d.cmr ? '✅' : '⬜') + ' e-CMR · ' + (d.photo ? '✅' : '⬜') + ' photo · ' + (d.sign ? '✅' : '⬜') + ' signature' + (c.wait ? ' · ⏱️ ' + c.wait + ' min' : '') + '</small>'; }
+function docsMini(c) { var d = c.docs; if (d.scan) return '<small>✅ CMR tamponnée scannée · ✅ photo · ✅ cachet' + (c.wait ? ' · ⏱️ ' + c.wait + ' min' : '') + '</small>'; return '<small>' + (d.cmr ? '✅' : '⬜') + ' e-CMR · ' + (d.photo ? '✅' : '⬜') + ' photo · ' + (d.sign ? '✅' : '⬜') + ' signature' + (c.wait ? ' · ⏱️ ' + c.wait + ' min' : '') + '</small>'; }
 function initSigPad() {
   var cv = document.getElementById('sigpad'); if (!cv) return;
   var ctx = cv.getContext('2d'), drawing = false, drawn = false;
@@ -707,6 +758,7 @@ function autoSig() {
   x.stroke(); return cv.toDataURL('image/png');
 }
 function cmrHtml(c) {
+  if (c.docs && c.docs.scan) return scanHtml(c);
   var sig = S.sig[c.id];
   return '<div class="inv"><div class="hd"><img src="logo.svg" alt="Best Express"><div style="text-align:right"><b style="font-size:18px;color:var(--bord)">LETTRE DE VOITURE · e-CMR</b><br>N° ' + c.id + ' · ' + c.date + '/2026</div></div>' +
     '<table><tr><td><b>1. Expéditeur</b><br>' + esc(c.from) + '</td><td><b>2. Destinataire</b><br>' + esc(c.to) + '</td></tr>' +
@@ -714,6 +766,21 @@ function cmrHtml(c) {
     '<tr><td><b>Marchandise</b><br>' + esc(c.goods) + (c.adr ? '<br>☢️ Matières dangereuses (ADR)' : '') + '</td><td><b>Véhicule</b><br>' + vehTxt(c) + ' · chauffeur ' + drvNom(c) + '</td></tr>' +
     '<tr><td><b>Livraison</b><br>' + (c.delivered ? 'le ' + c.date + ' à ' + c.delivered : '—') + (c.wait ? '<br>Attente horodatée : ' + c.wait + ' min' : '') + '</td><td><b>24. Réception</b><br>' + (c.docs.sign ? (sig ? '<img src="' + sig + '" alt="Signature du réceptionnaire" style="height:60px">' : docSvg('sign')) + '<br><small>signée sur le téléphone du livreur, horodatée et géolocalisée</small>' : '<span class="pill st-bord">non signée</span>') + '</td></tr>' +
     (c.reserve ? '<tr><td colspan="2"><b>Réserves</b> : ' + esc(c.reserve) + '</td></tr>' : '') + '</table><p style="font-size:12px;color:var(--gris)">Document fictif de démonstration. Archivé avec la course et joint à la facture.</p></div>';
+}
+
+function scanHtml(c) {
+  var pg = '<svg viewBox="0 0 300 380" style="width:100%;max-width:300px;background:#fbf8f1;border:1px solid #cfd5db;box-shadow:0 2px 6px rgba(0,0,0,.12)" aria-label="Scan fictif de CMR papier">' +
+    '<text x="16" y="28" font-size="16" font-weight="700" fill="#444">CMR · Lettre de voiture</text><text x="16" y="46" font-size="10" fill="#666">N° ' + esc(c.id) + ' · ' + esc(c.date) + '/2026</text>' +
+    [70, 120, 170, 220].map(function (y, i) { return '<rect x="16" y="' + y + '" width="268" height="42" fill="none" stroke="#bbb"/><text x="22" y="' + (y + 14) + '" font-size="9" fill="#777">' + ['1. Expéditeur', '2. Destinataire', '16. Transporteur : Best Express', '6. Marchandise'][i] + '</text><text x="22" y="' + (y + 30) + '" font-size="11" fill="#1a2a6c" font-family="cursive">' + esc(['Port de Rouen', c.to, 'Grand-Quevilly', c.goods || 'palettes'][i]) + '</text>'; }).join('') +
+    '<rect x="16" y="272" width="268" height="92" fill="none" stroke="#bbb"/><text x="22" y="286" font-size="9" fill="#777">24. Marchandise reçue (cachet et signature)</text>' +
+    '<g transform="rotate(-7 200 325)"><rect x="140" y="296" width="130" height="52" rx="4" fill="none" stroke="#2f5fb3" stroke-width="3"/><text x="150" y="318" font-size="13" font-weight="700" fill="#2f5fb3">REÇU LE ' + esc(c.date) + '</text><text x="150" y="336" font-size="9" fill="#2f5fb3">Destinataire (fictif)</text></g>' +
+    '<path d="M30 340 q14 -22 26 0 t24 -8 t24 8" stroke="#1a2a6c" stroke-width="2" fill="none"/></svg>';
+  return '<div class="inv"><div class="hd"><img src="logo.svg" alt="Best Express"><div style="text-align:right"><b style="font-size:18px;color:var(--bord)">CMR PAPIER · SCAN</b><br>N° ' + c.id + ' · ' + cliNom(c.cli) + '</div></div>' +
+    '<div class="grid g2" style="align-items:start"><div style="text-align:center">' + pg + '<br><small class="muted">Page 1 / 2 · recadrée et redressée automatiquement</small></div>' +
+    '<div><p>📷 <b>Scannée sur place</b> par ' + drvNom(c) + (c.delivered ? ' le ' + c.date + ' à ' + c.delivered : '') + ', horodatée et géolocalisée.</p><p>✅ Cachet du destinataire lisible<br>✅ Signature présente<br>' + (c.reserve ? '⚠️ Réserve : ' + esc(c.reserve) : '✅ Pas de réserve') + '</p>' +
+    '<p>🗂️ Classée automatiquement : <b>' + cliNom(c.cli) + ' › ' + (/\/11$/.test(c.date) ? 'novembre' : 'décembre') + ' 2026 › ' + c.id + '</b><br>🧾 Jointe à la facture du client<br>🔒 Conservée 10 ans, sauvegardée</p>' +
+    '<p class="muted" style="font-size:13px">📦 L’original papier va dans la bannette au retour du chauffeur, puis dans la boîte du mois. Rien à rapprocher : tout est déjà en ligne.</p></div></div>' +
+    '<p style="font-size:12px;color:var(--gris)">Document fictif de démonstration.</p></div>';
 }
 
 /* ----- Démo 3 écrans ----- */
@@ -779,6 +846,19 @@ var A = {
     ui.modal = '<h3>Photo de livraison · ' + c.id + '</h3>' + (ok ? '<div style="text-align:center;transform:scale(3);transform-origin:top center;height:190px">' + docSvg('photo') + '</div><p class="muted">Photo fictive. Dans l’outil, la photo prise par le livreur, horodatée et géolocalisée.</p>' : '<div class="alert r">Photo pas encore transmise.</div>') + '<div class="row"><span class="sp"></span><button class="btn" data-a="closemodal">Fermer</button></div>';
     render();
   },
+  viewarch: function (el) {
+    var r = (S.archive || []).filter(function (x) { return x.id === el.dataset.id; })[0]; if (!r) return;
+    var c = { id: r.id, cli: r.cli, date: r.date, from: 'Rouen, port', to: r.to, goods: 'palettes', veh: 'v3', drv: 'sofiane', delivered: '10h00', wait: 0, reserve: '', docs: r.scan ? { cmr: true, scan: true, stamp: true, photo: true } : { cmr: true, sign: true, photo: true } };
+    ui.modal = cmrHtml(c) + '<div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn" data-a="closemodal">Fermer</button></div>'; render();
+  },
+  archzip: function () {
+    var f = ui.arch || {}, R = archRows().filter(function (r) { return (!f.cli || r.cli === f.cli) && (!f.mois || r.date.slice(3) === f.mois) && (!f.q || (r.id + ' ' + r.to + ' ' + cliNom(r.cli)).toLowerCase().indexOf(f.q.toLowerCase()) >= 0); });
+    var name = 'CMR_' + (f.cli ? CLIENTS[f.cli].nom.replace(/[^A-Za-zÀ-ÿ]+/g, '-') : 'tous-clients') + '_' + (f.mois ? '2026-' + f.mois : '2026') + '.zip';
+    ui.modal = '<h3>📦 ' + esc(name) + '</h3><p class="muted">' + R.length + ' CMR en PDF, classées par client puis par mois. Prêt pour un client qui réclame ses preuves de livraison, ou pour le comptable.</p><div class="msg mail" style="max-height:260px;overflow:auto">' +
+      R.slice(0, 25).map(function (r) { return cliNom(r.cli) + ' / ' + (r.date.slice(3) === '11' ? '2026-11' : '2026-12') + ' / ' + r.id + '_CMR' + (r.scan ? '_scan' : '') + '.pdf'; }).join('\n') + (R.length > 25 ? '\n… et ' + (R.length - 25) + ' autres' : '') + '</div><div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn" data-a="closemodal">Fermer</button><button class="btn p" data-a="archdl">⬇️ Télécharger</button></div>';
+    render();
+  },
+  archdl: function () { ui.modal = ''; render(); toast('ZIP téléchargé (démonstration : aucun fichier réel)'); },
   viewcmr: function (el) { ui.modal = cmrHtml(byId(el.dataset.id)) + '<div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn" data-a="closemodal">Fermer</button></div>'; render(); },
   chiffrer: function (el) { ui.chiffrage = el.dataset.id; render(); },
   aicheck: function (el) { var r = reqById(el.dataset.id); r.st = 'lu'; ui.chiffrage = r.id; commit('Ordre AM-7715 lu par l’IA', { who: 'IA', txt: 'Ordre PDF d’Atlantique Messagerie lu : 8 champs remplis, 1 à vérifier (ADR). Prix imposé comparé au plancher.' }); },
@@ -852,7 +932,7 @@ var A = {
     L.forEach(function (c) { c.bill = 'facturee'; c.inv = n; });
     S.invoices.push({ n: n, cli: cli, date: '2026-12-31', ht: ht, st: 'emise', relances: [] });
     ui.modal = '';
-    commit('Facture ' + n + ' émise · visible dans l’espace ' + cliNom(cli), { who: 'Zoé', txt: 'Facture ' + n + ' émise (' + eur(ht) + ' HT) avec ' + L.length + ' e-CMR jointe(s).' });
+    commit('Facture ' + n + ' émise · visible dans l’espace ' + cliNom(cli), { who: 'Zoé', txt: 'Facture ' + n + ' émise (' + eur(ht) + ' HT) avec ' + L.length + ' CMR jointe(s).' });
   },
   relprev: function (el) {
     var i = invByN(el.dataset.n), t = el.dataset.t;
@@ -883,6 +963,7 @@ document.addEventListener('click', function (e) {
 });
 document.addEventListener('change', function (e) {
   var el = e.target, f = el.dataset && el.dataset.f; if (!f) return;
+  if (f.indexOf('arch.') === 0) { ui.arch = ui.arch || { cli: '', mois: '', q: '' }; ui.arch[f.slice(5)] = el.value; render(); return; }
   if (f === 'switchcli') { go('#/client/' + el.value + '/suivi'); return; }
   if (f === 'autorelance') { S.autoRelance = el.checked; commit(el.checked ? 'Relances automatiques activées' : 'Relances automatiques désactivées'); return; }
   if (f === 'gaz') { S.gaz[el.dataset.k] = el.checked; CLIENTS[el.dataset.k].gaz = el.checked; commit('Surcharge gazole ' + (el.checked ? 'activée' : 'désactivée') + ' pour ' + CLIENTS[el.dataset.k].nom); return; }
