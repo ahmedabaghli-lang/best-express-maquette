@@ -513,13 +513,13 @@ function exRequests() {
   var h = pendingBar() + '<div class="alert b tip">⭐ <span>Ce que Dashdoc ne fait pas : la demande WhatsApp est lue et chiffrée, avec <b>prix plancher et marge avant d’accepter</b>. Les ordres reçus par mail ou PDF sont lus par l’IA, la course arrive pré-remplie.</span></div>';
   h += '<div class="grid g2" style="grid-template-columns:1fr 1.35fr"><div>' + waPasteCard();
   var done = list.filter(function (r) { return r.st === 'acceptee' || r.st === 'refusee'; }), H = ui.reqh;
-  h += '<div class="seg" style="margin:0 0 10px"><button class="' + (H ? '' : 'on') + '" data-a="reqh" data-k="">📥 À traiter (' + (list.length - done.length) + ')</button><button class="' + (H ? 'on' : '') + '" data-a="reqh" data-k="1">📜 Historique (' + done.length + ')</button></div>';
+  h += '<div class="seg" style="margin:0 0 10px"><button class="' + (H ? '' : 'on') + '" data-a="reqh" data-k="">📥 À traiter (' + (list.length - done.length) + ')</button><button class="' + (H ? 'on' : '') + '" data-a="reqh" data-k="1">✅ Traitées (' + done.length + ')</button></div>';
   list.filter(function (r) { return H ? done.indexOf(r) >= 0 : done.indexOf(r) < 0 || ui.chiffrage === r.id; }).forEach(function (r) {
     var stp = { nouvelle: ['Nouvelle', 'st-bord'], pdf: ['PDF à lire', 'st-bord'], lu: ['Lu par l’IA', 'st-or'], proposee: ['Proposition envoyée', 'st-or'], acceptee: ['Course créée', 'st-vert'], refusee: ['Refusée', 'st-gris'] }[r.st];
     var icon = r.canal === 'WhatsApp' ? '💬' : r.canal.indexOf('Mail') === 0 ? '📧' : '📝';
     h += '<div class="card" style="margin-bottom:10px;' + (ui.chiffrage === r.id ? 'border:2px solid var(--bord)' : '') + '"><div class="row"><b>' + icon + ' ' + cliNom(r.cli) + '</b><span class="pill st-gris">' + r.canal + ' · ' + r.at + '</span><span class="sp"></span><span class="pill ' + stp[1] + '">' + stp[0] + '</span></div>' +
       (r.text ? '<div class="msg ' + (r.canal === 'WhatsApp' ? '' : 'mail') + '" style="margin:8px 0">' + esc(r.text) + (r.pdf ? '\n📎 ' + esc(r.pdf) : '') + '</div>' : '') +
-      (r.canal === 'WhatsApp' ? '<div class="msg" style="margin:0 0 8px 30px;background:#fff;font-size:12px">🤖 Accusé automatique parti à ' + r.at + ' : « Bonjour et merci pour votre message… formulaire en ligne, 2 minutes »</div><div style="margin:-2px 0 8px"><button class="btn s" data-a="wahist" data-cli="' + r.cli + '">📜 Historique avec ' + esc(CLIENTS[r.cli] ? CLIENTS[r.cli].contact : '') + '</button></div>' : r.canal === 'Formulaire' ? '<small class="muted">🤖 Accusé de réception envoyé automatiquement au client (écran + mail)</small><br>' : '') +
+      (r.canal === 'WhatsApp' ? '<div class="msg" style="margin:0 0 8px 30px;background:#fff;font-size:12px">🤖 Accusé automatique parti à ' + r.at + ' : « Bonjour et merci pour votre message… formulaire en ligne, 2 minutes »</div><div style="margin:-2px 0 8px"><button class="btn s" data-a="wahist" data-cli="' + r.cli + '">💬 Dernier échange avec ' + esc(CLIENTS[r.cli] ? CLIENTS[r.cli].contact : '') + '</button></div>' : r.canal === 'Formulaire' ? '<small class="muted">🤖 Accusé de réception envoyé automatiquement au client (écran + mail)</small><br>' : '') +
       (r.st !== 'pdf' ? '<div style="font-size:14px">📦 ' + esc(r.goods) + ' · 🕒 ' + esc(r.when) + '<br>⬆ ' + esc(r.from) + '<br>⬇ ' + esc(r.to) + '</div>' : '') +
       '<div class="row" style="margin-top:8px">' + (r.st === 'pdf' ? '<button class="btn s p" data-a="chiffrer" data-id="' + r.id + '">🤖 Lire l’ordre avec l’IA</button>' : '<button class="btn s p" data-a="chiffrer" data-id="' + r.id + '">' + (r.express ? '⚡ Chiffrage express' : 'Ouvrir le chiffrage') + '</button>') + (r.express && r.st === 'nouvelle' ? '<small class="muted">reçue il y a ' + minsSince(r.at) + ' min · objectif : moins de 5 min</small>' : '') + '</div></div>';
   });
@@ -939,8 +939,8 @@ function waMessagesCard() {
     L.map(function (l) { return '<div><b>' + l[1] + '</b><div class="msg" style="margin:6px 0">' + esc(WA_TXT[l[0]]) + '</div><small class="muted">' + l[2] + '</small></div>'; }).join('') + '</div></div>';
 }
 function waPasteCard() {
-  return '<div class="card wapaste" style="margin-bottom:10px"><h3>📋 Collez ici le message WhatsApp du client</h3><p class="muted" style="margin-top:0">① Dans WhatsApp, appui long sur le message › Copier. ② Collez-le ci-dessous. ③ « Lire et chiffrer » : une demande est créée dans la liste, avec le chiffrage à droite. La zone se vide ensuite, prête pour le message suivant. Rien n’est perdu : chaque message reste dans sa demande et dans l’historique du client.</p>' +
-    '<label>Numéro de l’expéditeur<br><select id="wa-cli">' + Object.keys(CLIENTS).map(function (k) { return '<option value="' + k + '">' + TEL[k] + ' · ' + CLIENTS[k].contact + ' (' + CLIENTS[k].nom + ')</option>'; }).join('') + '</select></label>' +
+  return '<div class="card wapaste" style="margin-bottom:10px"><h3>📋 Collez ici le message WhatsApp du client</h3><p class="muted" style="margin-top:0">① Dans WhatsApp, appui long sur le message › Copier. ② Collez-le ci-dessous. ③ « Lire et chiffrer » : une demande est créée dans la liste, avec le chiffrage à droite. La zone se vide ensuite, prête pour le message suivant. Seul le dernier échange de chaque client est gardé (pas d’images stockées) : l’historique complet reste dans WhatsApp.</p>' +
+    '<label>🤖 Client proposé par l’IA (nom du contact, signature, adresses habituelles), Pascal confirme<br><select id="wa-cli">' + Object.keys(CLIENTS).filter(function (k) { return !CLIENTS[k].archived; }).map(function (k) { return '<option value="' + k + '">' + CLIENTS[k].contact + ' · ' + CLIENTS[k].nom + '</option>'; }).join('') + '</select></label>' +
     '<textarea id="wa-txt" rows="3" placeholder="Collez le message ici…" style="width:100%;margin-top:8px;font:inherit;padding:8px;border:2px dashed var(--ciel);border-radius:8px"></textarea>' +
     '<div class="row" style="margin-top:8px"><button class="btn p s" data-a="wapaste">🤖 Lire et chiffrer</button><button class="btn s" data-a="waex">Exemple</button><small class="muted">l’IA remplit départ, arrivée, quand, marchandise</small></div></div>';
 }
@@ -1362,7 +1362,7 @@ var A = {
   wahist: function (el) {
     var k = el.dataset.cli, L = S.requests.filter(function (r) { return r.cli === k; }), c = CLIENTS[k];
     var b = function (who, t, txt) { return '<div class="hb ' + who + '"><small>' + t + '</small>' + esc(txt) + '</div>'; };
-    ui.modal = '<h3>📜 Historique WhatsApp · ' + esc(c.contact) + ' (' + esc(c.nom) + ')</h3><p class="muted" style="margin-top:0">' + TEL[k] + ' · ' + L.length + ' demande' + (L.length > 1 ? 's' : '') + '. L’outil garde seulement les messages collés par Pascal et ses réponses, pas toute la conversation WhatsApp.</p><div class="hist">' +
+    ui.modal = '<h3>💬 Dernier échange WhatsApp · ' + esc(c.contact) + ' (' + esc(c.nom) + ')</h3><p class="muted" style="margin-top:0">' + TEL[k] + '. L’outil garde seulement <b>le dernier échange</b> avec ce client : le suivant l’efface. L’historique complet reste dans WhatsApp sur le téléphone de Pascal. Les courses, prix et factures restent, eux, dans l’outil.</p><div class="hist">' +
       L.map(function (r) { return '<div class="hday">' + r.id + ' · ' + esc(r.when || '') + '</div>' + (r.text ? b('cli', r.at + ' · ' + c.contact, r.text) : '') + (r.canal === 'WhatsApp' ? b('auto', r.at + ' · accusé automatique', 'Bonjour et merci pour votre message… formulaire en ligne, 2 minutes') : '') +
         (r.st === 'proposee' || r.st === 'acceptee' ? b('pas', 'Pascal · offre', eur(r.price) + ' HT · ' + (r.goods || '') + ' · ' + (r.from || '') + ' → ' + (r.to || '')) : '') + (r.st === 'acceptee' ? b('cli', c.contact, '✅ Offre acceptée, course créée') : r.st === 'refusee' ? b('cli', c.contact, '❌ Refusée') : ''); }).join('') +
       '</div><div class="row" style="margin-top:10px"><span class="sp"></span><button class="btn" data-a="closemodal">Fermer</button></div>';
@@ -1373,7 +1373,9 @@ var A = {
     if (!t) { toast('Collez d’abord le message du client'); document.getElementById('wa-txt').focus(); return; }
     var r = { id: 'WA-' + (S.requests.length + 1), cli: k, canal: 'WhatsApp', at: S.clock, ts: Date.now(), text: t, from: 'Elbeuf, ZA du Cléon', to: 'Évreux, ZI n°1', when: 'Demain 14h', goods: '4 palettes', km: 123, veh: 'T2', adr: false, urg: false, st: 'lu', express: true };
     S.requests.push(r); ui.chiffrage = r.id;
-    commit('Message WhatsApp lu : client reconnu (' + TEL[k] + ')', { who: 'IA', txt: 'Message WhatsApp de ' + CLIENTS[k].contact + ' lu : 4 palettes Elbeuf → Évreux, demain 14h. Chiffrage prêt.' });
+    var gone = 0;
+    S.requests = S.requests.filter(function (x) { if (x !== r && x.cli === k && x.canal === 'WhatsApp' && x.st !== 'nouvelle' && x.st !== 'lu') { gone++; return false; } return true; });
+    commit('Message WhatsApp lu : ' + CLIENTS[k].nom + (gone ? ' · l’échange précédent est effacé (seul le dernier est gardé)' : ''), { who: 'IA', txt: 'Message WhatsApp de ' + CLIENTS[k].contact + ' lu : 4 palettes Elbeuf → Évreux, demain 14h. Chiffrage prêt.' });
   },
   waoffer: function (el) { ui.modal = waOfferModal(reqById(el.dataset.id)); render(); },
   propose: function (el) {
