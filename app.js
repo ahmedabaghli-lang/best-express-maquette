@@ -350,6 +350,7 @@ function render() {
   document.body.classList.toggle('pres', !!PREF.pres);
   if (!r.space) { location.replace('#/exploitation/jour'); return; }
   var tour = tourPanel();
+  if (r.space === 'film') { document.getElementById('app').innerHTML = demoBar('film') + viewFilm(); return; }
   if (r.space === 'demo') { document.getElementById('app').innerHTML = demoBar('demo') + '<div class="wrap">' + viewDemo() + '</div>' + tour; return; }
   if (r.space === 'exploitation') html = viewExploit(r.a || 'jour');
   else if (r.space === 'client') html = clientShell(r.a, r.b || 'suivi');
@@ -362,7 +363,7 @@ function demoBar(sp) {
   return '<div class="dbar"><b>Best Express</b><span class="dim">Maquette · données fictives</span>' +
     '<label>Espace <select data-f="space"><option value="exploitation"' + (sp === 'exploitation' ? ' selected' : '') + '>Exploitation</option><option value="client"' + (sp === 'client' ? ' selected' : '') + '>Client</option><option value="livreur"' + (sp === 'livreur' ? ' selected' : '') + '>Livreur</option><option value="demo"' + (sp === 'demo' ? ' selected' : '') + '>3 écrans en direct</option></select></label>' +
     (sp === 'livreur' || sp === 'demo' ? '' : '<label>Affichage <select data-f="view"><option value="pc"' + (PREF.view === 'pc' ? ' selected' : '') + '>Ordinateur</option><option value="tel"' + (PREF.view === 'tel' ? ' selected' : '') + '>Téléphone</option></select></label>') +
-    '<span class="sp"></span><button class="dbtn' + (PREF.pres ? ' on' : '') + '" data-a="pres">💡 Mode présentation</button><button class="dbtn gold" data-a="tourstart">▶ Démo guidée</button><button class="dbtn" data-a="reset">↺ Remettre à zéro</button></div>';
+    '<span class="sp"></span><button class="dbtn' + (PREF.pres ? ' on' : '') + '" data-a="pres">💡 Mode présentation</button><button class="dbtn gold" data-a="filmstart">▶ Démo guidée</button><button class="dbtn" data-a="reset">↺ Remettre à zéro</button></div>';
 }
 function bellItems() {
   var L = S.requests.filter(isPending).map(function (r) { return ['📲', cliNom(r.cli) + ' attend une réponse', 'depuis ' + waitMin(r) + ' min', 'answer', r.id]; });
@@ -661,7 +662,8 @@ function nextRelance(i) {
   return null;
 }
 function exBillingCards(F) {
-  var C = S.courses.filter(function (c) { return c.bill; });
+  var PR = bPeriod(), inP = function (d) { return (!PR[0] || d >= PR[0]) && (!PR[1] || d <= PR[1]); };
+  var C = S.courses.filter(function (c) { return c.bill && inP(isoOf(c.date)); });
   var ctrl = C.filter(function (c) { return c.bill === 'a_controler' || c.bill === 'bloquee'; }).sort(function (a, b) { return (a.bill === 'bloquee' ? 0 : 1) - (b.bill === 'bloquee' ? 0 : 1); });
   var ready = C.filter(function (c) { return c.bill === 'prete'; });
   var late = S.invoices.filter(function (i) { return i.st !== 'payee' && lateOf(i) > 0; });
@@ -672,7 +674,7 @@ function exBillingCards(F) {
     '<div class="card kpi g"><div class="v">' + eur(late.reduce(function (s, i) { return s + i.ht; }, 0)) + '</div><div class="l">📨 en retard de paiement (HT)</div></div></div>';
   h = '';
   h += '<div class="alert b tip" style="margin-top:12px">ℹ️ <span>Fini la saisie après coup dans Dashdoc : chaque course livrée arrive ici avec sa CMR (e-CMR signée ou CMR papier tamponnée scannée sur place), les photos, l’heure de livraison et l’attente horodatée. Une course ne passe en facture que si <b>prix, CMR et client</b> sont là.</span></div>';
-  if (F === 'ctrl' || F === 'bloq') ctrl = ctrl.filter(function (c) { return F === 'bloq' ? c.bill === 'bloquee' : true; });
+  if (F === 'ctrl' || F === 'bloq') ctrl = ctrl.filter(function (c) { return F === 'bloq' ? c.bill === 'bloquee' : c.bill === 'a_controler'; });
   var showC = ['all', 'ctrl', 'bloq'].indexOf(F) >= 0, showF = ['all', 'fact'].indexOf(F) >= 0, showR = ['all', 'regl', 'rel'].indexOf(F) >= 0;
   if (showC) h += '<h3 style="margin-top:18px">1 · Contrôler</h3>';
   if (showC && !ctrl.length) h += '<div class="card muted">Rien à contrôler. Les prochaines courses livrées arriveront ici automatiquement.</div>';
@@ -699,7 +701,7 @@ function exBillingCards(F) {
       '<div class="row" style="margin-top:10px"><button class="btn p s" data-a="invprev" data-cli="' + k + '">🧾 Préparer la facture (' + L.length + ' course' + (L.length > 1 ? 's' : '') + ')</button></div></div>';
   }).join('') + '</div>';
   if (showR) h += '<h3 style="margin-top:22px">3 · Règlements et relances</h3><div class="card"><div class="row"><label><input type="checkbox" data-f="autorelance"' + (S.autoRelance ? ' checked' : '') + '> 📨 Relances automatiques à J+30 (échéance) et J+45</label><span class="sp"></span><small class="muted">Les règlements sont pointés depuis le relevé bancaire : sans pointage, pas de relance.</small></div><div class="tscroll"><table><tr><th>Facture</th><th>Client</th><th>Date</th><th>Montant HT</th><th>Échéance</th><th>Statut</th><th>Relances</th><th></th></tr>' +
-    S.invoices.slice().reverse().filter(function (i) { return F !== 'rel' || (i.st !== 'payee' && lateOf(i) > 0); }).map(function (i) {
+    S.invoices.slice().reverse().filter(function (i) { if (!inP(i.date)) return false; var late = i.st !== 'payee' && lateOf(i) > 0; return F === 'rel' ? late : F === 'regl' ? !late : true; }).map(function (i) {
       var lt = lateOf(i), nr = nextRelance(i);
       return '<tr><td><b>' + i.n + '</b></td><td>' + cliNom(i.cli) + '</td><td>' + frDate(i.date) + '</td><td>' + eur(i.ht) + '</td><td>' + frDate(addDays(i.date, 30)) + '</td><td>' + (i.st === 'payee' ? '<span class="pill st-vert">Payée</span>' : lt > 0 ? '<span class="pill st-bord">En retard de ' + lt + ' j</span>' : '<span class="pill st-or">À échoir</span>') + '</td><td><small>' + (i.relances.map(function (r) { return r.t + ' le ' + r.at; }).join('<br>') || '—') + '</small></td><td>' +
         (nr ? '<button class="btn s p" data-a="relprev" data-n="' + i.n + '" data-t="' + nr + '">📨 Relance ' + nr + '</button> ' : '') + (i.st !== 'payee' ? '<button class="btn s" data-a="paid" data-n="' + i.n + '">Pointer le règlement</button>' : '') + '</td></tr>';
@@ -711,15 +713,18 @@ function billRows() {
   var R = [];
   S.courses.filter(function (c) { return c.bill; }).forEach(function (c) {
     var iss = billIssues(c), f = c.bill === 'bloquee' ? 'bloq' : c.bill === 'a_controler' ? 'ctrl' : c.bill === 'prete' ? 'fact' : 'done';
-    R.push({ key: 'C:' + c.id, f: f, ico: f === 'bloq' ? '🚧' : f === 'ctrl' ? '🔎' : f === 'fact' ? '🧾' : '✅', type: 'Course', ref: c.id, cli: c.cli, date: c.date, lib: c.from + ' → ' + c.to + ' · ' + drvNom(c), ht: c.price == null ? null : c.price + waitFee(c), st: pill(BILL, c.bill), info: iss.join(', ') || (c.reserve ? 'Réserve : ' + c.reserve : ''), act: f === 'ctrl' && !iss.length ? '<button class="btn s g" data-a="valider" data-id="' + c.id + '">✓ Contrôlée</button>' : f === 'fact' ? '<button class="btn s p" data-a="invprev" data-cli="' + c.cli + '">🧾 Facturer</button>' : iss.indexOf('CMR manquante') >= 0 ? '<button class="btn s" data-a="relance" data-id="' + c.id + '">📲 CMR</button>' : f !== 'done' ? '<button class="btn s" data-a="billv" data-k="cartes">Ouvrir</button>' : '' });
+    R.push({ key: 'C:' + c.id, d: isoOf(c.date), f: f, ico: f === 'bloq' ? '🚧' : f === 'ctrl' ? '🔎' : f === 'fact' ? '🧾' : '✅', type: 'Course', ref: c.id, cli: c.cli, date: c.date, lib: c.from + ' → ' + c.to + ' · ' + drvNom(c), ht: c.price == null ? null : c.price + waitFee(c), st: pill(BILL, c.bill), info: iss.join(', ') || (c.reserve ? 'Réserve : ' + c.reserve : ''), act: f === 'ctrl' && !iss.length ? '<button class="btn s g" data-a="valider" data-id="' + c.id + '">✓ Contrôlée</button>' : f === 'fact' ? '<button class="btn s p" data-a="invprev" data-cli="' + c.cli + '">🧾 Facturer</button>' : iss.indexOf('CMR manquante') >= 0 ? '<button class="btn s" data-a="relance" data-id="' + c.id + '">📲 CMR</button>' : f !== 'done' ? '<button class="btn s" data-a="billv" data-k="cartes">Ouvrir</button>' : '' });
   });
   S.invoices.forEach(function (i) {
     var lt = lateOf(i), nr = nextRelance(i), f = i.st === 'payee' ? 'regl' : lt > 0 ? 'rel' : 'regl';
-    R.push({ key: 'F:' + i.n, f: f, ico: i.st === 'payee' ? '💰' : lt > 0 ? '📨' : '⏳', type: 'Facture', ref: i.n, cli: i.cli, date: frDate(i.date), lib: 'Échéance ' + frDate(addDays(i.date, 30)), ht: i.ht, st: i.st === 'payee' ? '<span class="pill st-vert">Payée</span>' : lt > 0 ? '<span class="pill st-bord">En retard de ' + lt + ' j</span>' : '<span class="pill st-or">À échoir</span>', info: i.relances.map(function (r) { return r.t + ' le ' + r.at; }).join(', '), act: (nr ? '<button class="btn s p" data-a="relprev" data-n="' + i.n + '" data-t="' + nr + '">📨 ' + nr + '</button> ' : '') + (i.st !== 'payee' ? '<button class="btn s" data-a="paid" data-n="' + i.n + '">Pointer</button>' : '') });
+    R.push({ key: 'F:' + i.n, d: i.date, f: f, ico: i.st === 'payee' ? '💰' : lt > 0 ? '📨' : '⏳', type: 'Facture', ref: i.n, cli: i.cli, date: frDate(i.date), lib: 'Échéance ' + frDate(addDays(i.date, 30)), ht: i.ht, st: i.st === 'payee' ? '<span class="pill st-vert">Payée</span>' : lt > 0 ? '<span class="pill st-bord">En retard de ' + lt + ' j</span>' : '<span class="pill st-or">À échoir</span>', info: i.relances.map(function (r) { return r.t + ' le ' + r.at; }).join(', '), act: (nr ? '<button class="btn s p" data-a="relprev" data-n="' + i.n + '" data-t="' + nr + '">📨 ' + nr + '</button> ' : '') + (i.st !== 'payee' ? '<button class="btn s" data-a="paid" data-n="' + i.n + '">Pointer</button>' : '') });
   });
   return R;
 }
-var BF = [['all', '📋', 'Tout'], ['ctrl', '🔎', 'À contrôler'], ['bloq', '🚧', 'Bloquées'], ['fact', '🧾', 'À facturer'], ['regl', '💰', 'Règlements'], ['rel', '📨', 'Relances']];
+var BF = [['all', '📋', 'Tout'], ['ctrl', '🔎', 'À contrôler'], ['bloq', '🚧', 'Bloquées'], ['fact', '🧾', 'À facturer'], ['regl', '💰', 'Règlements (à échoir, payées)'], ['rel', '📨', 'Relances']];
+function isoOf(d) { var m = String(d || '').match(/(\d{1,2})\/(\d{1,2})/); return m ? '2026-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2) : ''; }
+var BPER = { jour: ['📅 Aujourd’hui', TODAY_ISO, TODAY_ISO], semaine: ['🗓️ Cette semaine', '2026-12-14', '2026-12-20'], mois: ['📆 Ce mois', '2026-12-01', '2026-12-31'], tout: ['∞ Tout', '', ''] };
+function bPeriod() { var k = ui.bper || 'tout'; return k === 'perso' ? [ui.bp0 || '', ui.bp1 || ''] : [BPER[k][1], BPER[k][2]]; }
 function SEL() { return ui.bsel || (ui.bsel = {}); }
 var STEPS = [['a_controler', '🔎 À contrôler'], ['bloquee', '🚧 Bloquée'], ['prete', '🧾 Prête à facturer'], ['facturer', '📄 Facturer (une facture par client)'], ['payee', '💰 Règlement reçu (pointer)'], ['relance', '📨 Envoyer la relance'], ['emise', '↩️ Annuler le pointage']];
 function bulkBar(L) {
@@ -762,8 +767,12 @@ function bulkMove(target, dir) {
 }
 function exBilling() {
   var F = ui.billf || 'all', V = ui.billv || 'liste', R = billRows();
-  var inF = function (r, f) { return f === 'all' ? r.f !== 'done' : f === 'ctrl' ? (r.f === 'ctrl' || r.f === 'bloq') : f === 'regl' ? (r.f === 'regl' || r.f === 'rel') : r.f === f; };
-  var h = '<div class="bfil">' + BF.map(function (b) { var n = R.filter(function (r) { return inF(r, b[0]); }).length; return '<button class="bf' + (F === b[0] ? ' on' : '') + '" data-a="billf" data-k="' + b[0] + '">' + b[1] + ' ' + b[2] + ' <span>' + n + '</span></button>'; }).join('') +
+  var PR = bPeriod(); R = R.filter(function (r) { return (!PR[0] || r.d >= PR[0]) && (!PR[1] || r.d <= PR[1]); });
+  var inF = function (r, f) { return f === 'all' ? r.f !== 'done' : r.f === f; };
+  var bk = ui.bper || 'tout', PR0 = bPeriod();
+  var h = '<div class="card row bperb" style="margin-bottom:12px;padding:10px 14px">📅 <b>Période</b>' + Object.keys(BPER).map(function (k) { return '<button class="bf' + (bk === k ? ' on' : '') + '" data-a="bper" data-k="' + k + '">' + BPER[k][0] + '</button>'; }).join('') +
+    '<span class="muted">ou du</span><input type="date" class="inp" data-f="bp.bp0" value="' + (PR0[0] || '') + '"><span class="muted">au</span><input type="date" class="inp" data-f="bp.bp1" value="' + (PR0[1] || '') + '"></div>';
+  h += '<div class="bfil">' + BF.map(function (b) { var n = R.filter(function (r) { return inF(r, b[0]); }).length; return '<button class="bf' + (F === b[0] ? ' on' : '') + '" data-a="billf" data-k="' + b[0] + '">' + b[1] + ' ' + b[2] + ' <span>' + n + '</span></button>'; }).join('') +
     '<span class="sp"></span><div class="seg"><button class="' + (V === 'liste' ? 'on' : '') + '" data-a="billv" data-k="liste">☰ Liste</button><button class="' + (V === 'cartes' ? 'on' : '') + '" data-a="billv" data-k="cartes">▦ Cartes</button></div></div>';
   if (V === 'cartes') return h + exBillingCards(F);
   ui.bvis = null;
@@ -886,6 +895,63 @@ function helpPanel() {
     ui.helpLog.map(function (m) { return '<div class="hm ' + m[0] + '">' + (m[0] === 'u' ? esc(m[1]) : m[1]) + '</div>'; }).join('') + '</div>' +
     '<div class="hchips">' + FAQ.slice(0, 9).map(function (f) { return '<button data-a="helpask" data-q="' + esc(f[1]) + '">' + f[1] + '</button>'; }).join('') + '</div>' +
     '<div class="hin"><input id="help-q" placeholder="Posez votre question…"><button class="btn p s" data-a="helpask">Envoyer</button></div></div>';
+}
+
+/* ----- Démo animée : le parcours d'une course de bout en bout ----- */
+var FILM = [
+  ['💬', 'La demande arrive sur WhatsApp', 'Julie écrit à Pascal. L’accusé de réception part tout seul. Pascal appuie longuement sur le message et le copie (ou le partage vers Best Express).', '#/exploitation/demandes'],
+  ['⚡', 'Pascal colle le message, l’outil chiffre', 'Il choisit le client, colle le message : départ, arrivée, palettes et jour sont lus. Coût de revient, prix plancher et prix conseillé s’affichent. Il ajuste avec ▲▼.', '#/exploitation/demandes'],
+  ['📤', 'L’offre part dans la conversation WhatsApp', 'Un bouton ouvre la conversation de Julie avec l’offre déjà écrite. Pascal appuie sur Envoyer. Julie accepte et envoie son ordre par mail.', '#/exploitation/demandes'],
+  ['📧', 'Le mail arrive, l’ordre est lu', 'L’ordre d’affrètement PDF est lu, comparé au devis (même prix, mêmes adresses) et la course est créée. Zoé n’a rien à ressaisir.', '#/exploitation/demandes'],
+  ['🗓️', 'Pascal planifie', 'La course arrive dans le planning du soir. Pascal la glisse sur le bon chauffeur. Le chauffeur et le client reçoivent leur message.', '#/exploitation/planning'],
+  ['🚚', 'La livraison', 'Le chauffeur suit sa mission sur son téléphone : chargé, livré, CMR tamponnée photographiée sur place. Le client voit « Livré ».', '#/livreur/julien'],
+  ['🧾', 'Documents et facture', 'La CMR est archivée et envoyée au client. La course passe en facturation : la facture part en fin de mois, relance automatique si besoin.', '#/exploitation/facturation']
+];
+function fx(d, html, cls) { return '<div class="fx ' + (cls || '') + '" style="animation-delay:' + d + 's">' + html + '</div>'; }
+function fphone(title, body, sub) { return '<div class="fphone"><div class="fpt"><span>9:31</span><span>📶 🔋</span></div><div class="fwah"><span class="av">' + title[0] + '</span><div><b>' + title + '</b><small>' + (sub || 'en ligne') + '</small></div></div><div class="fwab">' + body + '</div></div>'; }
+function fwin(title, body) { return '<div class="fwin"><div class="fwt"><i></i><i></i><i></i><span>' + title + '</span></div><div class="fwb">' + body + '</div></div>'; }
+function filmScene(i) {
+  var msg = 'Salut Pascal, jeudi matin 8 palettes du port de Rouen vers Rennes. Tu peux me faire ton meilleur prix ? Julie';
+  if (i === 0) return '<div class="fscene">' + fphone('Julie · Nord Affrètement',
+    fx(0.4, '<div class="wb in">' + msg + '<small>09:31</small></div>', 'pop') +
+    fx(1.8, '<div class="wb out auto">🤖 Bonjour et merci pour votre message ! Nous revenons vers vous très vite. Pour aller plus vite : formulaire en ligne, 2 minutes.<small>09:31 ✓✓ · automatique</small></div>', 'pop') +
+    fx(3.4, '<div class="wmenu"><div>↩️ Répondre</div><div class="hot">📋 Copier</div><div>➡️ Transférer</div><div class="hot2">📤 Partager › Best Express</div></div>', 'pop')) +
+    '<div class="fside">' + fx(0.8, '<div class="fstep">📲 Le message arrive sur le WhatsApp de Pascal</div>') + fx(2.0, '<div class="fstep">🤖 L’accusé de réception part tout seul</div>') + fx(3.6, '<div class="fstep">👆 Appui long : <b>Copier</b>, ou <b>Partager vers Best Express</b></div>') + fx(5, '<div class="fbig">Temps pour Pascal : 3 secondes</div>') + '</div></div>';
+  if (i === 1) return '<div class="fscene">' + fwin('Best Express › Cotations',
+    '<div class="fgrid"><div><div class="flab">🏢 ① Client</div>' + fx(0.5, '<span class="pick">✅ Nord Affrètement Services · Julie</span>') + '<div class="flab">💬 ② Message collé</div>' + fx(1.3, '<div class="fpaste">' + msg + '</div>') +
+    fx(2.2, '<span class="fbtn pulse">⚡ ③ Lire et chiffrer</span>') + fx(3, '<div class="ffacts">⬆ Rouen, port · ⬇ Rennes · 📦 8 palettes · 🕒 Jeudi matin · 🚚 Porteur 20 m³ · 460 km</div>') + '</div>' +
+    '<div class="fquote">' + fx(3.4, '<b>Coût de revient</b>') + fx(3.7, '<div class="fl"><span>⛽ Gazole, AdBlue, pneus, entretien</span><span>155 €</span></div>') + fx(3.9, '<div class="fl"><span>👤 Chauffeur (8 h)</span><span>222 €</span></div>') + fx(4.1, '<div class="fl"><span>🚚 Véhicule</span><span>60 €</span></div>') + fx(4.3, '<div class="fl"><span>🏢 Structure</span><span>31 €</span></div>') +
+    fx(4.7, '<div class="fkpis"><div class="r">🔻 Plancher<b>468 €</b></div><div class="g">🎯 Conseillé<b>585 €</b></div></div>') + fx(5.4, '<div class="fprice"><span>▼</span><b>585 €</b><span>▲</span></div><div class="fmarge">Marge 117 € (20 %) ✅</div>') + fx(6.2, '<span class="fbtn wa pulse">💬 Envoyer l’offre dans WhatsApp</span>') + '</div></div>') + '</div>';
+  if (i === 2) return '<div class="fscene">' + fphone('Julie · Nord Affrètement',
+    '<div class="wb in">' + msg + '<small>09:31</small></div>' + fx(0.6, '<div class="wb out">Bonjour Julie, voici notre proposition pour jeudi matin :<br>🚚 Porteur 20 m³ avec hayon<br>📦 8 palettes · Rouen, port → Rennes<br>💶 585 € HT, 30 min d’attente incluses<br>✅ Accepter en un clic : best-express.fr/d/wa-1<small>09:36 ✓✓</small></div>', 'pop') +
+    fx(2.6, '<div class="wb in">Ok c’est bon pour moi 👍 je t’envoie l’ordre par mail<small>09:39</small></div>', 'pop')) +
+    '<div class="fside">' + fx(0.8, '<div class="fstep">📤 L’outil ouvre la conversation de Julie, offre déjà écrite</div>') + fx(1.6, '<div class="fstep">👆 Pascal appuie sur <b>Envoyer</b></div>') + fx(2.8, '<div class="fstep">✅ Julie accepte</div>') + fx(4, '<div class="fbig">Demande → offre : 5 minutes au lieu de 17</div>') + '</div></div>';
+  if (i === 3) return '<div class="fscene">' + fwin('Boîte mail de Pascal › lue par l’outil',
+    fx(0.3, '<div class="fmail"><b>📧 Nord Affrètement Services</b> · Ordre d’affrètement N° NA-2290 <span class="pdf">📎 ordre_NA-2290.pdf</span></div>', 'pop') +
+    '<div class="fgrid"><div>' + fx(1, '<div class="fpdf"><b>ORDRE D’AFFRÈTEMENT</b><br>N° NA-2290<br>Chargement : Rouen, port, hangar 12<br>Jeudi 17/12 · 6h00<br>Livraison : Rennes, ZI Sud-Est<br>8 palettes · 4,2 t<br>Prix convenu : 585 € HT</div>') + '</div><div>' +
+    ['⬆ Chargement : Rouen, port, hangar 12', '🕒 Jeudi 17/12, 6h00', '⬇ Livraison : Rennes, ZI Sud-Est', '📦 8 palettes · 4,2 t', '💶 585 € HT = prix du devis ✅'].map(function (t, k) { return fx(1.8 + k * 0.45, '<div class="fok">✓ ' + t + '</div>'); }).join('') +
+    fx(4.3, '<div class="fdone">🔗 Rattaché au devis WA-1 · course NA-2290 créée</div>', 'pop') + '</div></div>') + '</div>';
+  if (i === 4) return '<div class="fscene">' + fwin('Best Express › Planning de demain',
+    '<div class="fgantt">' + ['Pascal ☢️', 'Julien', 'Sofiane', 'Yanis'].map(function (d, k) { return '<div class="fgl"><span>' + d + '</span><div class="fgb">' + (k === 0 ? '<i style="left:30%;width:25%">RL-ADR90</i>' : k === 2 ? '<i style="left:10%;width:35%">TN-0418</i>' : k === 3 ? '<i style="left:45%;width:30%">SF-5530</i>' : '') + (k === 1 ? '<i class="new" style="left:7%;width:48%">NA-2290 · Rouen → Rennes</i>' : '') + '</div></div>'; }).join('') + '<div class="fhours"><span>5h</span><span>8h</span><span>11h</span><span>14h</span><span>17h</span><span>20h</span></div></div>' +
+    '<div class="fgrid">' + fx(2.4, '<div class="wb out">📲 À Julien : jeudi 6h00 · NA-2290 · Rouen, port, hangar 12 → Rennes, ZI Sud-Est · EF-456-GH</div>', 'pop') + fx(3.4, '<div class="wb out">📧 À Julie : chauffeur Julien, camion EF-456-GH, chargement 6h00</div>', 'pop') + '</div>') + '</div>';
+  if (i === 5) return '<div class="fscene">' + fphone('Mission · Julien',
+    '<div class="fmis"><b>NA-2290 · jeudi 17/12</b><br>⬆ Rouen, port, hangar 12 · 6h00<br>⬇ Rennes, ZI Sud-Est</div>' + fx(0.6, '<div class="fok">✓ Chargé à 6h12 · 8 palettes</div>') + fx(1.4, '<div class="fok">✓ En route</div>') + fx(2.2, '<div class="fok">✓ Livré à 10h48 · aucune réserve</div>') + fx(3, '<div class="fcmr flash">📷 CMR tamponnée photographiée</div>', 'pop') + fx(3.8, '<div class="fok">✓ Signature du destinataire</div>'), 'chauffeur') +
+    '<div class="fside">' + fx(1, '<div class="fstep">📍 Le client voit seulement sa course : chargé, en route, livré</div>') + fx(2.4, '<div class="fnotif">🔔 Best Express · <b>Livré à 10h48</b> · CMR disponible</div>', 'pop') + fx(4.2, '<div class="fbig">Zoé n’attend plus le retour du papier</div>') + '</div></div>';
+  return '<div class="fscene">' + fwin('Best Express › Facturation',
+    '<div class="fgrid"><div>' + fx(0.4, '<div class="fok">📎 CMR archivée : Nord Affrètement › décembre › NA-2290</div>') + fx(1, '<div class="fok">📧 CMR envoyée à Julie</div>') + fx(1.6, '<div class="fok">🔎 Contrôle : prix ✓ CMR ✓ client ✓ → prête à facturer</div>') + fx(2.4, '<div class="fok">🧾 Facture de fin de mois 2026-362 · modèle identique à Dashdoc</div>') + fx(3.2, '<div class="fok">📨 Relance automatique à J+30 si impayé</div>') + '</div>' +
+    fx(2.2, '<div class="finv"><b>Facture n° 2026-362</b><br>Nord Affrètement Services<br>Transport NA-2290 · Rouen → Rennes<div class="fl"><span>Total HT</span><span>585,00 €</span></div><div class="fl"><span>TVA 20 %</span><span>117,00 €</span></div><div class="fl"><b>Total TTC</b><b>702,00 €</b></div></div>', 'pop') + '</div>' +
+    fx(4, '<div class="fend">⏱️ Gestion d’une course : <s>32 min</s> → <b>7 min</b></div>', 'pop')) + '</div>';
+}
+var FILM_T = null;
+function viewFilm() {
+  var i = Math.max(0, Math.min(FILM.length - 1, ui.fi || 0)), F = FILM[i];
+  clearTimeout(FILM_T); if (ui.fplay && i < FILM.length - 1) FILM_T = setTimeout(function () { if (route().space === 'film' && ui.fplay) { ui.fi = i + 1; render(); } }, 9000);
+  return '<div class="film"><div class="fhead"><div class="fdots">' + FILM.map(function (f, k) { return '<button class="' + (k === i ? 'on' : k < i ? 'past' : '') + '" data-a="fgo" data-i="' + k + '" title="' + esc(f[1]) + '">' + f[0] + '</button>'; }).join('') + '</div><span class="sp"></span>' +
+    '<button class="btn s" data-a="fplay">' + (ui.fplay ? '⏸ Pause' : '▶ Lecture auto') + '</button><button class="btn s" data-a="fgo" data-i="' + i + '">↻ Rejouer</button><a class="btn s" href="#/exploitation/jour">✕ Quitter</a></div>' +
+    '<div class="ftitle"><span class="fnum">' + (i + 1) + '/' + FILM.length + '</span><div><h2>' + F[0] + ' ' + F[1] + '</h2><p>' + F[2] + '</p></div></div>' +
+    '<div class="fstage" data-k="' + i + '-' + (ui.fk || 0) + '">' + filmScene(i) + '</div>' +
+    '<div class="fnav"><button class="btn" data-a="fgo" data-i="' + (i - 1) + '"' + (i ? '' : ' disabled') + '>← Précédent</button><a class="muted" href="' + F[3] + '">Voir cet écran dans l’outil ›</a>' + (i < FILM.length - 1 ? '<button class="btn p" data-a="fgo" data-i="' + (i + 1) + '">Suivant →</button>' : '<a class="btn p" href="#/exploitation/jour">Terminer</a>') + '</div>' +
+    '<div class="fbar"><i style="width:' + ((i + 1) / FILM.length * 100) + '%"></i></div></div>';
 }
 
 /* Tableau de bord (rapports simplifiés) */
@@ -1440,6 +1506,7 @@ var A = {
     commit((kind === 'veh' ? x.immat : x.nom) + ' supprimé' + (n ? ' · ' + n + ' course' + (n > 1 ? 's' : '') + ' de demain à réaffecter' : ''));
   },
   fleetback: function (el) { var O = el.dataset.kind === 'veh' ? VEH : DRIVERS; O[el.dataset.k].off = false; commit('Restauré'); },
+  bper: function (el) { ui.bper = el.dataset.k; ui.bsel = {}; render(); },
   billf: function (el) { ui.billf = el.dataset.k; ui.bsel = {}; render(); },
   bstep: function (el) { bulkMove(null, Number(el.dataset.d)); },
   bapply: function () { var v = document.getElementById('bto').value; if (!v) { toast('Choisissez l’étape'); return; } bulkMove(v, 0); },
@@ -1461,7 +1528,10 @@ var A = {
   pres: function () { PREF.pres = !PREF.pres; savePref(); render(); },
   bell: function () { ui.bell = !ui.bell; render(); },
   mback: function () { ui.chiffrage = null; render(); },
-  tourstart: function () { ui.keepModal = true; PREF.tour = 0; savePref(); TOUR[0][3](); render(); },
+  filmstart: function () { ui.fi = 0; ui.fplay = true; PREF.tour = null; savePref(); go('#/film'); },
+  fgo: function (el) { var n = Number(el.dataset.i); if (n < 0 || n >= FILM.length) return; ui.fi = n; ui.fk = (ui.fk || 0) + 1; render(); },
+  fplay: function () { ui.fplay = !ui.fplay; render(); },
+  tourold: function () { ui.keepModal = true; PREF.tour = 0; savePref(); TOUR[0][3](); render(); },
   tourgo: function (el) { ui.keepModal = true; PREF.tour = Number(el.dataset.i); TOUR[PREF.tour][3](); savePref(); render(); },
   tourend: function () { PREF.tour = null; savePref(); render(); },
   answer: function (el) { ui.chiffrage = el.dataset.id; ui.bell = false; if (route().a === 'demandes') render(); else go('#/exploitation/demandes'); },
@@ -1609,6 +1679,7 @@ document.addEventListener('change', function (e) {
     commit(P[0] === 'wam' ? 'Message enregistré' : 'Paramètre mis à jour, calculs refaits'); return;
   }
   if (f === 'rprice') { var rq = reqById(el.dataset.id); rq.price = Math.max(0, Math.round(Number(el.value) || 0)); commit(); return; }
+  if (f.indexOf('bp.') === 0) { if (ui.bper !== 'perso') { var P0 = bPeriod(); ui.bp0 = P0[0]; ui.bp1 = P0[1]; } ui[f.slice(3)] = el.value; ui.bper = 'perso'; ui.bsel = {}; render(); return; }
   if (f === 'bsel') { SEL()[el.dataset.k] = el.checked; render(); return; }
   if (f === 'bselall') { (ui.bvis || []).forEach(function (k) { SEL()[k] = el.checked; }); render(); return; }
   if (f === 'bcli') { ui.bcli = el.value; render(); return; }
