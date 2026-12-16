@@ -545,6 +545,7 @@ function aiPanel(r) {
 }
 function quotePanel(r) {
   var p = S.params;
+  var C0 = !r.kmManual && r.canal === 'WhatsApp' ? circuit(r) : null; if (C0 && C0.km !== r.km) { r.km = C0.km; r.price = null; r.suggest = null; }
   var k = costOf(r.km, r.veh, { adr: r.adr }), g = gridPrice(r.cli, r.km, { adr: r.adr, urg: r.urg });
   if (r.price == null) r.price = r.clientPrice != null ? r.clientPrice : learnedPrice(r);
   if (r.suggest == null) r.suggest = r.price;
@@ -554,14 +555,14 @@ function quotePanel(r) {
   var cl = CLIENTS[r.cli];
   var act;
   if (r.st === 'nouvelle' || r.st === 'lu') act = '<button class="btn p" data-a="waoffer" data-id="' + r.id + '">💬 Envoyer l’offre dans la conversation WhatsApp</button>' + (m < 0 ? '<button class="btn" data-a="refuse" data-id="' + r.id + '">Refuser poliment</button>' : '');
-  else if (r.st === 'proposee') act = '<button class="btn" data-a="accept" data-id="' + r.id + '">Simuler : le client accepte le devis</button><small class="muted">ou il clique « J’accepte » dans son espace</small>';
+  else if (r.st === 'proposee') act = '<button class="btn p" data-a="accept" data-id="' + r.id + '">✅ Le client a dit OK : planifier tout de suite</button><small class="muted">ou il clique « J’accepte » dans son espace</small>';
   else if (r.st === 'acceptee') act = '<span class="pill st-vert">Devis accepté · course ' + esc(r.course) + ' créée dans le planning</span>';
   else act = '<span class="pill st-gris">Refusée</span>';
   return '<div class="card"><div class="row"><h3 style="margin:0">' + (r.express ? '⚡ Chiffrage express · ' : 'Chiffrage · ') + cliNom(r.cli) + '</h3><span class="sp"></span><span class="pill ' + verdict[1] + '" style="font-size:14px">' + verdict[0] + '</span></div>' +
     '<div class="grid g3" style="margin:12px 0;gap:10px">' +
     '<label>Véhicule<br><select data-f="req.veh" data-id="' + r.id + '">' + ['T1', 'T2', 'FR'].map(function (v) { return '<option value="' + v + '"' + (r.veh === v ? ' selected' : '') + '>' + vlab[v] + '</option>'; }).join('') + '</select></label>' +
     '<label>Km facturés (aller + retour dépôt)<br><input class="inp" type="number" step="5" min="10" data-f="req.km" data-id="' + r.id + '" value="' + r.km + '" style="width:100px"> km <small class="muted">' + esc(r.from) + ' → ' + esc(r.to) + '</small></label>' +
-    '<label>Options<br><label><input type="checkbox" data-f="req.adr" data-id="' + r.id + '"' + (r.adr ? ' checked' : '') + '> ADR</label> <label><input type="checkbox" data-f="req.urg" data-id="' + r.id + '"' + (r.urg ? ' checked' : '') + '> Urgence</label></label></div>' +
+    '<label>Options<br><label><input type="checkbox" data-f="req.adr" data-id="' + r.id + '"' + (r.adr ? ' checked' : '') + '> ADR</label> <label><input type="checkbox" data-f="req.urg" data-id="' + r.id + '"' + (r.urg ? ' checked' : '') + '> Urgence</label> <label title="Chargement la veille, la marchandise dort au dépôt, livraison tôt le lendemain"><input type="checkbox" data-f="req.veille" data-id="' + r.id + '"' + (r.veille ? ' checked' : '') + '> 📦 Enlèvement la veille</label></label></div>' + circuitHtml(r) +
     '<div class="grid g2" style="gap:12px"><div><b>Coût de revient</b><table><tr><td>⛽ Gazole, AdBlue, pneus, entretien</td><td style="text-align:right">' + eur(k.route) + '</td></tr><tr><td>👤 Chauffeur (' + hh(k.hours) + ')</td><td style="text-align:right">' + eur(k.drv) + '</td></tr><tr><td>🚚 Véhicule (leasing, assurance, géoloc, taxes)</td><td style="text-align:right">' + eur(k.fixe) + '</td></tr>' + (r.adr ? '<tr><td>☢️ Surcoût ADR</td><td style="text-align:right">' + eur(k.adr) + '</td></tr>' : '') + '<tr><td>🏢 Structure (part par course)</td><td style="text-align:right">' + eur(k.struct) + '</td></tr><tr><th>Total</th><th style="text-align:right">' + eur(k.total) + '</th></tr></table></div>' +
     '<div><b>Grille du client</b><table><tr><td>' + num(cl.ekm, 2) + ' €/km × ' + r.km + ' km (min. ' + cl.mini + ' €)</td><td style="text-align:right">' + eur(g.base) + '</td></tr><tr><td>⛽ Surcharge gazole ' + (cl.gaz ? '(+' + num(gazPct(), 1) + ' %)' : '(non activée)') + '</td><td style="text-align:right">' + eur(g.gaz) + '</td></tr>' + (r.adr ? '<tr><td>☢️ Supplément ADR</td><td style="text-align:right">' + eur(g.adr) + '</td></tr>' : '') + (r.urg ? '<tr><td>⚡ Urgence</td><td style="text-align:right">' + eur(g.urg) + '</td></tr>' : '') + '<tr><th>Prix grille</th><th style="text-align:right">' + eur(g.total) + '</th></tr></table></div></div>' +
     '<div class="grid g3" style="margin-top:12px;gap:10px"><div class="card kpi b" style="box-shadow:none"><div class="l">🔻 Prix plancher (marge nulle)</div><div class="v" style="font-size:20px">' + eur(k.total) + '</div></div><div class="card kpi c" style="box-shadow:none"><div class="l">📋 Prix grille du client</div><div class="v" style="font-size:20px">' + eur(g.total) + '</div></div><div class="card kpi o" style="box-shadow:none"><div class="l">🎯 Conseillé (marge ' + p.marge + ' %)</div><div class="v" style="font-size:20px">' + eur(k.conseil) + '</div></div></div>' +
@@ -614,6 +615,7 @@ function exPlanning() {
   var h = '<div class="row"><div><h2 style="margin:0">Planning du soir · mercredi 16 décembre</h2><span class="muted">' + P.length + ' courses confirmées · ' + eur(ca) + ' HT · marge prévue ' + eur(mg) + ' · livreur et véhicule déjà proposés (★)</span></div><span class="sp"></span>' +
     (S.planValidated ? '<span class="pill st-vert">✅ Validé · missions envoyées</span> <button class="btn s" data-a="planmsgs">Revoir les messages</button>' : '<button class="btn p" data-a="planvalid"' + (blocking ? ' disabled title="Résoudre les alertes rouges d’abord"' : '') + '>Valider et envoyer les missions</button>') + '</div>';
   h += issues.length ? issues.map(function (i) { return '<div class="alert ' + i.lvl + '">' + (i.lvl === 'r' ? '⛔' : '⚠️') + ' <span class="sp">' + esc(i.txt) + '</span>' + (i.fix ? '<button class="btn s" data-a="shift" data-id="' + i.fix + '">Décaler ' + i.fix + ' après la 1re course ADR et prévenir le client</button>' : '') + '</div>'; }).join('') : '<div class="alert g">✅ Aucun conflit : ADR, frigo, véhicules, échéances et horaires sont cohérents.</div>';
+  h += pickupCard();
   var scale = '', grid = '';
   for (var t = H0; t <= H1; t++) { scale += '<span style="left:' + ((t - H0) / (H1 - H0) * 100) + '%">' + t + 'h</span>'; grid += '<div class="grid-l" style="left:' + ((t - H0) / (H1 - H0) * 100) + '%"></div>'; }
   h += '<div class="row" style="margin-top:12px"><small class="muted">✋ Glissez une course pour changer d’heure ou de livreur · double-cliquez sur une ligne vide pour créer un créneau</small><span class="sp"></span><button class="btn s p" data-a="slotnew">＋ Créer un créneau</button></div>';
@@ -621,7 +623,7 @@ function exPlanning() {
     act(DRIVERS).map(function (d) {
       var mine = P.filter(function (c) { return c.drv === d; });
       return '<div class="ln"><div class="who"><b>' + DRIVERS[d].nom + (DRIVERS[d].adr ? ' ☢️' : '') + '</b><small class="muted">' + (mine.length ? mine.length + ' course' + (mine.length > 1 ? 's' : '') : 'disponible') + '</small></div><div class="bar" data-drv="' + d + '" title="Glissez une course ici, ou double-cliquez pour créer un créneau">' + grid +
-        mine.map(function (c) { return '<div class="blk' + (ui.sel === c.id ? ' sel' : '') + '" draggable="true" data-drag="' + c.id + '" data-a="selplan" data-id="' + c.id + '" style="left:' + ((c.start - H0) / (H1 - H0) * 100) + '%;width:' + (c.dur / (H1 - H0) * 100) + '%;background:' + (COLORS[c.cli] || '#666') + '" title="' + c.id + '">' + hh(c.start) + ' ' + c.id + '<br>' + esc(c.to.split(',')[0]) + '</div>'; }).join('') + '</div></div>';
+        mine.map(function (c) { return '<div class="blk' + (ui.sel === c.id ? ' sel' : '') + (c.prov ? ' prov' : '') + '" draggable="true" data-drag="' + c.id + '" data-a="selplan" data-id="' + c.id + '" style="left:' + ((c.start - H0) / (H1 - H0) * 100) + '%;width:' + (c.dur / (H1 - H0) * 100) + '%;background:' + (COLORS[c.cli] || '#666') + '" title="' + c.id + '">' + hh(c.start) + ' ' + c.id + '<br>' + esc(c.to.split(',')[0]) + '</div>'; }).join('') + '</div></div>';
     }).join('') + (P.some(function (c) { return c.sub; }) ? '<div class="ln"><div class="who"><b>🤝 Sous-traitance</b><small class="muted">partenaire</small></div><div class="bar">' + grid + P.filter(function (c) { return c.sub; }).map(function (c) { return '<div class="blk" style="left:' + ((c.start - H0) / (H1 - H0) * 100) + '%;width:' + (Math.min(c.dur, H1 - c.start) / (H1 - H0) * 100) + '%;background:#8a94a0">' + hh(c.start) + ' ' + c.id + '<br>' + esc(c.to.split(',')[0]) + '</div>'; }).join('') + '</div></div>' : '') + '</div>';
   h += '<div class="row" style="font-size:12px;gap:12px">' + Object.keys(COLORS).filter(function (k) { return CLIENTS[k]; }).map(function (k) { return '<span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:' + COLORS[k] + '"></span> ' + CLIENTS[k].nom + '</span>'; }).join('') + '</div>';
   h += '<div class="card" style="margin-top:12px"><div class="tscroll"><table><tr><th>Créneau</th><th>Course</th><th>Besoin</th><th>Livreur</th><th>Véhicule</th><th>Pourquoi ce choix</th><th>Marge</th></tr>' +
@@ -631,7 +633,7 @@ function exPlanning() {
       return '<tr style="' + (ui.sel === c.id ? 'background:var(--or-l)' : '') + '"><td><b>' + hh(c.start) + '</b><br><small>fin ~' + hh(c.start + c.dur) + '</small></td><td><b>' + c.id + '</b> · ' + cliNom(c.cli) + '<br><small>' + esc(c.from) + ' → ' + esc(c.to) + '</small></td><td>' + esc(c.goods) + (c.adr ? ' <span class="pill st-bord">ADR</span>' : '') + (c.need === 'FR' ? ' <span class="pill st-ciel">❄ frigo</span>' : '') + '</td>' +
         '<td><select data-f="plan.drv" data-id="' + c.id + '"><option value="">à choisir</option>' + act(DRIVERS).map(function (d) { return '<option value="' + d + '"' + (c.drv === d ? ' selected' : '') + '>' + DRIVERS[d].nom + (DRIVERS[d].adr ? ' (ADR)' : '') + '</option>'; }).join('') + '<option value="sub"' + (c.sub ? ' selected' : '') + '>🤝 Sous-traiter</option></select></td>' +
         (c.sub ? '<td><small>' + esc(c.sub.partner) + '<br>coût d’achat ' + eur(c.sub.cost) + '</small></td>' : '<td><select data-f="plan.veh" data-id="' + c.id + '"><option value="">à choisir</option>' + act(VEH).map(function (v) { return '<option value="' + v + '"' + (c.veh === v ? ' selected' : '') + '>' + VEH[v].nom + ' · ' + VEH[v].immat + '</option>'; }).join('') + '</select></td>') +
-        '<td>★ ' + esc(c.why || '') + (c.regroup ? '<br><span class="pill st-vert">Retour chargé : −135 km à vide</span>' : '') + (bad ? '<br><span class="pill st-bord">à corriger</span>' : '') + '</td><td style="color:' + (m < 0 ? 'var(--bord)' : 'inherit') + '">' + eur(m) + '</td></tr>';
+        '<td>' + (c.prov ? '<span class="pill st-or">⏳ Provisoire : ordre par mail attendu</span> <button class="btn s" data-a="ordok" data-id="' + c.id + '">📧 Simuler l’arrivée de l’ordre</button><br>' : '') + (c.veille ? '<span class="pill st-ciel">📦 chargée la veille</span><br>' : '') + '★ ' + esc(c.why || '') + (c.regroup ? '<br><span class="pill st-vert">Retour chargé : −135 km à vide</span>' : '') + (bad ? '<br><span class="pill st-bord">à corriger</span>' : '') + '</td><td style="color:' + (m < 0 ? 'var(--bord)' : 'inherit') + '">' + eur(m) + '</td></tr>';
     }).join('') + '</table></div>' +
     '<p class="note">Valider envoie à chaque livreur sa mission (adresses, créneau, consignes) et à chaque client un rappel avec le nom du chauffeur, l’immatriculation et son créneau, rien d’autre. Les courses regroupées dans un même camion n’apparaissent jamais chez les autres clients.</p></div>';
   return h;
@@ -1144,7 +1146,7 @@ function parseWa(t, cliSel) {
   if (low.indexOf('le havre') < 0 && low.indexOf('havre') >= 0) found.push({ c: 'le havre', i: low.indexOf('havre') });
   found = found.filter(function (f) { return f.c !== 'grand-quevilly' || found.length < 2; }).sort(function (a, b) { return a.i - b.i; });
   var A = found[0] ? found[0].c : 'rouen', B = found[1] ? found[1].c : (A === 'rouen' ? 'évreux' : 'rouen');
-  var km = Math.round(geoKm('grand-quevilly', A) + geoKm(A, B) + geoKm(B, 'grand-quevilly'));
+  var km = [geoKm('grand-quevilly', A), geoKm(A, B), geoKm(B, 'grand-quevilly')].reduce(function (s, x) { return s + Math.max(3, Math.round(x)); }, 0);
   var q = low.match(/(\d+)\s*(palettes?|pal\b|colis|caisses?|cartons?|kg|tonnes?)/), goods = q ? q[1] + ' ' + (q[2].indexOf('pal') === 0 ? 'palettes' : q[2]) : 'Marchandise à préciser';
   var frigo = /frigo|froid|°|température|surgel|frais\b/.test(low), adr = /adr|dangereu/.test(low), urg = /urgent|asap|au plus vite|tout de suite/.test(low);
   var veh = frigo ? 'FR' : (/colis|carton|caisse/.test(low) && !/palette/.test(low) ? 'T1' : 'T2');
@@ -1155,6 +1157,34 @@ function parseWa(t, cliSel) {
   return { from: cap(A), to: cap(B), km: km, goods: goods, veh: veh, adr: adr, urg: urg, when: when, cli: cli };
 }
 var WA_EX = ['Bonjour Pascal, demain 14h 4 palettes de Elbeuf vers Évreux, c’est possible ? Julie', 'Salut, vendredi matin 6 palettes du Havre à Paris Gennevilliers, tu me fais un prix ? Karim', 'Bonjour, urgent : 12 colis à récupérer à Rouen pour Caen cet après-midi. Merci, Claire', 'Pascal, jeudi 7h, 3 palettes produits frais Rouen → Lille, en frigo stp. Hugo'];
+function geoKey(t) { var low = String(t || '').toLowerCase(), best = null; Object.keys(GEO).forEach(function (c) { var i = low.indexOf(c); if (i >= 0 && (best === null || i < best.i)) best = { c: c === 'havre' ? 'le havre' : c, i: i }; }); return best ? best.c : null; }
+function circuit(r) {
+  var a = geoKey(r.from), b = geoKey(r.to), D = 'grand-quevilly';
+  if (!a || !b) return null;
+  var L = r.veille ? [['Dépôt', cap(a)], [cap(a), 'Dépôt (nuit au dépôt)'], ['Dépôt', cap(b)], [cap(b), 'Dépôt']] : [['Dépôt', cap(a)], [cap(a), cap(b)], [cap(b), 'Dépôt']];
+  var K = r.veille ? [geoKm(D, a), geoKm(a, D), geoKm(D, b), geoKm(b, D)] : [geoKm(D, a), geoKm(a, b), geoKm(b, D)];
+  K = K.map(function (x) { return Math.max(3, Math.round(x)); });
+  return { legs: L.map(function (l, i) { return [l[0], l[1], K[i]]; }), km: K.reduce(function (s, x) { return s + x; }, 0) };
+}
+function circuitHtml(r) {
+  var C = circuit(r); if (!C) return '<small class="muted">Circuit : dépôt → chargement → ' + (r.veille ? 'dépôt → ' : '') + 'livraison → dépôt</small>';
+  return '<div class="circ">🛣️ <b>Circuit facturé</b> ' + C.legs.map(function (l) { return '<span>' + esc(l[0]) + ' → ' + esc(l[1]) + ' <b>' + l[2] + ' km</b></span>'; }).join('') + '<span class="tot">= ' + C.km + ' km</span></div>';
+}
+function nearestDrv(place) {
+  var g = geoKey(place), best = null;
+  act(DRIVERS).forEach(function (d) {
+    var T = S.courses.filter(function (c) { return c.date === TODAY && c.drv === d && c.to; }), last = T[T.length - 1], lk = last ? geoKey(last.to) : 'grand-quevilly';
+    var dist = g && lk ? geoKm(lk, g) : 999;
+    if (!best || dist < best.dist) best = { d: d, dist: Math.round(dist), from: last ? last.to.split(',')[0] : 'le dépôt' };
+  });
+  return best;
+}
+function pickupCard() {
+  var P = (S.pickups || []).filter(function (x) { return !x.done; });
+  if (!P.length) return '';
+  return '<div class="card" style="margin:12px 0;border:2px solid var(--ciel)"><h3 style="margin-top:0">📦 Enlèvements à faire aujourd’hui · marchandise qui dort au dépôt cette nuit</h3><table><tr><th>Course</th><th>⬆ Chargement</th><th>👤 Chauffeur</th><th>Pourquoi</th><th></th></tr>' +
+    P.map(function (x) { return '<tr><td><b>' + x.id + '</b><br><small>' + cliNom(x.cli) + ' · ' + esc(x.goods) + '</small></td><td>' + esc(x.from) + '<br><small>retour au dépôt de Grand-Quevilly</small></td><td><select data-f="pick.drv" data-id="' + x.id + '">' + act(DRIVERS).map(function (d) { return '<option value="' + d + '"' + (x.drv === d ? ' selected' : '') + '>' + DRIVERS[d].nom + '</option>'; }).join('') + '</select></td><td><small>★ ' + esc(x.why) + '</small></td><td><button class="btn s g" data-a="pickdone" data-id="' + x.id + '">✓ Chargé, au dépôt</button></td></tr>'; }).join('') + '</table></div>';
+}
 function waPasteCard() {
   return '<div class="card wapaste" style="margin-bottom:10px"><h3>📋 Collez ici le message WhatsApp du client</h3><p class="muted" style="margin-top:0">① Dans WhatsApp, appui long sur le message › Copier. ② Collez-le ci-dessous. ③ « Lire et chiffrer » : une demande est créée dans la liste, avec le chiffrage à droite. La zone se vide ensuite, prête pour le message suivant. Seul le dernier échange de chaque client est gardé (pas d’images stockées) : l’historique complet reste dans WhatsApp.</p>' +
     '<div class="clisearch"><label>🏢 ① Choisissez le client</label><div id="wa-pick">' + pickChip() + '</div><div class="search" style="margin-top:6px">' + ic('search') + '<input id="wa-q" autocomplete="off" placeholder="Tapez un nom, une société ou un numéro…"></div><div id="wa-res" class="clires">' + cliResults('') + '</div></div>' +
@@ -1567,6 +1597,8 @@ var A = {
   bclear: function () { ui.bsel = {}; render(); },
   billv: function (el) { ui.billv = el.dataset.k; render(); },
   bsort: function (el) { ui.bsort = ui.bsort === el.dataset.k ? '-' + el.dataset.k : el.dataset.k; render(); },
+  ordok: function (el) { var c = byId(el.dataset.id); c.prov = false; commit('Ordre reçu et lu : ' + c.id + ' confirmée', { who: 'IA', txt: 'Ordre d’affrètement de ' + cliNom(c.cli) + ' reçu par mail et lu : mêmes adresses, même prix (' + eur(c.price) + '). Rattaché à ' + c.id + ', course confirmée. Aucun écart.' }); },
+  pickdone: function (el) { var x = (S.pickups || []).filter(function (p) { return p.id === el.dataset.id; })[0]; x.done = true; commit('Marchandise de ' + x.course + ' au dépôt pour la nuit', { who: DRIVERS[x.drv].nom, txt: 'Enlèvement ' + x.id + ' fait : ' + x.goods + ' au dépôt, prêt pour demain matin.' }); },
   levdet: function (el) { ui.modal = leverModal(el.dataset.k); render(); },
   rentdet: function (el) { ui.modal = rentModal(el.dataset.k); render(); },
   per: function (el) { var r = el.dataset.r.split('-'); ui.p0 = '2026-12-' + (r[0] < 10 ? '0' : '') + r[0]; ui.p1 = '2026-12-' + (r[1] < 10 ? '0' : '') + r[1]; render(); },
@@ -1637,9 +1669,16 @@ var A = {
   accept: function (el) {
     var r = reqById(el.dataset.id); if (!r || r.st === 'acceptee') return;
     var id = r.cli.toUpperCase() + '-' + (7800 + S.courses.length);
-    newPlanCourse({ id: id, cli: r.cli, from: r.from, to: r.to, goods: r.goods, need: r.veh, km: r.km, price: r.price, adr: r.adr, fromQuote: true });
+    newPlanCourse({ id: id, cli: r.cli, from: r.veille ? 'Dépôt Grand-Quevilly (chargé la veille)' : r.from, to: r.to, goods: r.goods, need: r.veh, km: r.km, price: r.price, adr: r.adr, fromQuote: true });
+    var cN = byId(id); if (cN) { cN.prov = r.canal === 'WhatsApp'; if (r.veille) {
+      var C3 = circuit(r), kmL = C3 ? C3.legs[2][2] + C3.legs[3][2] : r.km; cN.start = 6; cN.dur = Math.round((kmL / 75 + 1) * 4) / 4; cN.veille = true;
+      var P3 = planCourses().filter(function (c) { return c !== cN; }), e3 = cN.start + cN.dur, free = function (f, v) { return !P3.some(function (c) { return c[f] === v && c.start < e3 && c.start + c.dur > cN.start; }); };
+      cN.drv = act(DRIVERS).filter(function (d) { return d !== 'pascal' && free('drv', d); })[0] || null;
+      cN.veh = act(VEH).filter(function (k) { return VEH[k].type === (r.veh || 'T2') && !VEH[k].adr && free('veh', k); })[0] || act(VEH).filter(function (k) { return VEH[k].type === 'T2' && free('veh', k); })[0] || null; cN.sub = null;
+      cN.why = 'Livraison tôt : marchandise chargée la veille · ' + (cN.drv ? DRIVERS[cN.drv].nom + ' libre de 6h à ' + hh(e3) : 'aucun chauffeur libre : à choisir'); } }
+    if (r.veille) { var nd = nearestDrv(r.from); (S.pickups = S.pickups || []).push({ id: id + '-E', course: id, cli: r.cli, from: r.from, goods: r.goods, drv: nd.d, why: DRIVERS[nd.d].nom + ' est le plus proche (finit à ' + nd.from + ', ' + nd.dist + ' km du chargement)' }); }
     r.st = 'acceptee'; r.course = id;
-    commit('Devis accepté par ' + cliNom(r.cli) + ' : course ' + id + ' créée', { who: cliNom(r.cli), txt: 'Devis accepté (' + eur(r.price) + ' HT). Course ' + id + ' créée dans le planning, confirmation envoyée.' });
+    commit('Accord de ' + cliNom(r.cli) + ' : course ' + id + (cN && cN.prov ? ' créée en provisoire (en attente de l’ordre par mail)' : ' créée') + (r.veille ? ' · enlèvement à faire aujourd’hui' : ''), { who: cliNom(r.cli), txt: 'Devis accepté (' + eur(r.price) + ' HT). Course ' + id + ' créée dans le planning, confirmation envoyée.' });
   },
   redo: function (el) {
     var m = S.models.filter(function (x) { return x.id === el.dataset.id; })[0];
@@ -1754,9 +1793,12 @@ document.addEventListener('change', function (e) {
   if (f.indexOf('req.') === 0) {
     var r = reqById(el.dataset.id), k = f.slice(4);
     r[k] = el.type === 'checkbox' ? el.checked : (k === 'km' ? Number(el.value) : el.value);
+    if (k === 'km') r.kmManual = true;
+    if (k === 'veille') { var C2 = circuit(r); if (C2) r.km = C2.km; else r.km += r.veille ? 60 : -60; }
     if (r.clientPrice == null) { r.price = learnedPrice(r); r.suggest = r.price; }
     ui.chiffrage = r.id; commit(); return;
   }
+  if (f === 'pick.drv') { var px = S.pickups.filter(function (q) { return q.id === el.dataset.id; })[0]; px.drv = el.value; px.why = 'Choisi par Pascal'; commit('Enlèvement confié à ' + DRIVERS[el.value].nom); return; }
   if (f.indexOf('plan.') === 0) {
     var cc = byId(el.dataset.id);
     if (f === 'plan.drv' && el.value === 'sub') { cc.sub = { partner: 'Transports Partenaire Vexin', cost: Math.round((cc.price || 0) * 0.82) }; cc.drv = null; cc.veh = null; cc.why = 'Sous-traitée par Pascal'; }

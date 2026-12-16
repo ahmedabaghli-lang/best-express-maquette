@@ -425,3 +425,7 @@ table.sheet input[type=checkbox]{width:17px;height:17px;cursor:pointer}
 .ubar{height:14px;background:#eef1f4;border-radius:7px;overflow:hidden}.ubar i{display:block;height:14px}.ubar i.r{background:var(--bord)}.ubar i.o{background:var(--or)}.ubar i.g{background:var(--vert)}
 @media (max-width:900px){.levs{grid-template-columns:1fr}.fsb .t{display:none}.fsb.on .t{display:inline}}
 .fsb .t{display:none}.fsb.on .t,.fsb:hover .t{display:inline}
+/* v12 : circuit, provisoire, veille */
+.circ{display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:#f4f8fb;border-radius:8px;padding:8px 10px;margin:8px 0;font-size:12.5px}
+.circ span{background:#fff;border:1px solid #dde4ea;border-radius:14px;padding:2px 8px}.circ span.tot{background:#1f2a36;color:#fff;border:0;font-weight:700}
+.blk.prov{background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.35) 0 6px,transparent 6px 12px)!important;outline:2px dashed #f2b81e;outline-offset:-2px}
