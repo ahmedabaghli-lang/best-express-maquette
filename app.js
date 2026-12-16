@@ -462,6 +462,8 @@ var KPI = {
   facturer: ['🧾', 'courses à contrôler ou bloquées', 'o', function () { return KPI.facturer[4]().length; }, function () { return S.courses.filter(function (c) { return c.bill === 'a_controler' || c.bill === 'bloquee'; }); }],
   demandes: ['📲', 'demandes sans réponse', 'b', function () { return S.requests.filter(isPending).length; }, null],
   retard: ['⏰', 'factures en retard (HT)', 'o', function () { return eur(S.invoices.filter(function (i) { return i.st !== 'payee' && lateOf(i) > 0; }).reduce(function (a, i) { return a + i.ht; }, 0)); }, null],
+  util: ['🚚', 'utilisation des camions (15 j)', 'o', function () { var U = vehUse(1, 15); return (U.length ? Math.round(U.reduce(function (a, u) { return a + u.pct; }, 0) / U.length) : 0) + ' %'; }, null],
+  leviers: ['🎯', 'à aller chercher (leviers, 15 j)', 'b', function () { return eur(levers(1, 15).filter(function (l) { return l.k !== 'attente'; }).reduce(function (a, l) { return a + l.e; }, 0)); }, null],
   km: ['🛣️', 'km prévus aujourd’hui', 'c', function () { return S.courses.filter(function (c) { return c.date === TODAY; }).reduce(function (s, c) { return s + (c.km || 0); }, 0) + ' km'; }, function () { return S.courses.filter(function (c) { return c.date === TODAY; }); }]
 };
 function kpiRow() {
@@ -945,9 +947,9 @@ function filmScene(i) {
 var FILM_T = null;
 function viewFilm() {
   var i = Math.max(0, Math.min(FILM.length - 1, ui.fi || 0)), F = FILM[i];
-  clearTimeout(FILM_T); if (ui.fplay && i < FILM.length - 1) FILM_T = setTimeout(function () { if (route().space === 'film' && ui.fplay) { ui.fi = i + 1; render(); } }, 9000);
-  return '<div class="film"><div class="fhead"><div class="fdots">' + FILM.map(function (f, k) { return '<button class="' + (k === i ? 'on' : k < i ? 'past' : '') + '" data-a="fgo" data-i="' + k + '" title="' + esc(f[1]) + '">' + f[0] + '</button>'; }).join('') + '</div><span class="sp"></span>' +
-    '<button class="btn s" data-a="fplay">' + (ui.fplay ? '⏸ Pause' : '▶ Lecture auto') + '</button><button class="btn s" data-a="fgo" data-i="' + i + '">↻ Rejouer</button><a class="btn s" href="#/exploitation/jour">✕ Quitter</a></div>' +
+  clearTimeout(FILM_T); if (ui.fplay && !ui.fpause && i < FILM.length - 1) FILM_T = setTimeout(function () { if (route().space === 'film' && ui.fplay && !ui.fpause) { ui.fi = i + 1; render(); } }, 9000);
+  return '<div class="film' + (ui.fpause ? ' paused' : '') + '"><div class="fhead"><div class="fsteps">' + FILM.map(function (f, k) { return '<button class="fsb ' + (k === i ? 'on' : k < i ? 'past' : '') + '" data-a="fgo" data-i="' + k + '"><span class="n">' + (k < i ? '✓' : k + 1) + '</span><span class="t">' + f[0] + ' ' + esc(f[1]) + '</span></button>'; }).join('<i class="fsep"></i>') + '</div></div>' +
+    '<div class="fctl"><button class="btn ' + (ui.fpause ? 'p' : '') + '" data-a="fpause">' + (ui.fpause ? '▶ Reprendre' : '⏸ Pause') + '</button><label class="muted"><input type="checkbox" data-f="fauto"' + (ui.fplay ? ' checked' : '') + '> Passer seul à l’étape suivante (9 s)</label><button class="btn s" data-a="fgo" data-i="' + i + '">↻ Rejouer l’étape</button><span class="sp"></span><small class="muted">Barre d’espace = pause · flèches ← → = étapes</small><a class="btn s" href="#/exploitation/jour">✕ Quitter</a></div>' +
     '<div class="ftitle"><span class="fnum">' + (i + 1) + '/' + FILM.length + '</span><div><h2>' + F[0] + ' ' + F[1] + '</h2><p>' + F[2] + '</p></div></div>' +
     '<div class="fstage" data-k="' + i + '-' + (ui.fk || 0) + '">' + filmScene(i) + '</div>' +
     '<div class="fnav"><button class="btn" data-a="fgo" data-i="' + (i - 1) + '"' + (i ? '' : ' disabled') + '>← Précédent</button><a class="muted" href="' + F[3] + '">Voir cet écran dans l’outil ›</a>' + (i < FILM.length - 1 ? '<button class="btn p" data-a="fgo" data-i="' + (i + 1) + '">Suivant →</button>' : '<a class="btn p" href="#/exploitation/jour">Terminer</a>') + '</div>' +
@@ -971,6 +973,52 @@ function histCourses() {
   return HIST;
 }
 function dayOf(v) { return v ? Number(v.split('-')[2]) : null; }
+function vehUse(d0, d1) {
+  var V = act(VEH), byT = {}, use = {}, days = 0;
+  for (var d = d0; d <= d1; d++) { var wd = new Date(2026, 11, d).getDay(); if (wd && wd < 6) days++; }
+  V.forEach(function (k) { var t = VEH[k].type; (byT[t] = byT[t] || []).push(k); use[k] = { k: k, h: 0, n: 0, km: 0 }; });
+  histCourses().filter(function (c) { return c.day >= d0 && c.day <= d1; }).forEach(function (c, j) {
+    var L = byT[c.veh] || byT.T2 || V; if (!L || !L.length) return;
+    var hh2 = c.km / S.params.vitesse + S.params.manut, cap0 = Math.max(1, days) * 10 * 0.92;
+    // Pascal remplit d'abord les mêmes camions (comme dans la réalité) : les derniers restent au dépôt
+    var k = L.filter(function (x) { return use[x].h + hh2 <= cap0; })[0] || L.slice().sort(function (x, y) { return use[x].h - use[y].h; })[0];
+    use[k].h += hh2; use[k].n++; use[k].km += c.km;
+  });
+  var cap = Math.max(1, days) * 10;
+  return V.map(function (k) { var u = use[k]; u.pct = Math.round(u.h / cap * 100); u.cap = cap; u.fixe = vehFixeMois(VEH[k].type) * (Math.max(1, days) / 21); return u; }).sort(function (a, b) { return b.pct - a.pct; });
+}
+function levers(d0, d1) {
+  var L = histCourses().filter(function (c) { return c.day >= d0 && c.day <= d1 && CLIENTS[c.cli]; });
+  L.forEach(function (c) { c.cost = costOf(c.km, c.veh).total; c.marge = c.price - c.cost; });
+  var loss = L.filter(function (c) { return c.marge < 0; }), lossE = loss.reduce(function (a, c) { return a - c.marge; }, 0);
+  var by = {}; L.forEach(function (c) { var r = by[c.cli] = by[c.cli] || { k: c.cli, ca: 0, km: 0, cost: 0 }; r.ca += c.price; r.km += c.km; r.cost += c.cost; });
+  var under = Object.keys(by).map(function (k) { var r = by[k]; r.ekm = r.ca / r.km; r.ckm = r.cost / r.km; r.gap = Math.max(0, r.cost * (1 + S.params.marge / 100) - r.ca); return r; }).filter(function (r) { return r.ca < r.cost * (1 + S.params.marge / 100) * 0.9; }).sort(function (a, b) { return b.gap - a.gap; });
+  var nb = S.courses.filter(function (c) { return c.bill === 'bloquee' || (c.bill && c.price == null); }), nbE = nb.reduce(function (a, c) { return a + (c.price != null ? c.price : Math.round(gridPrice(c.cli || 'sf', c.km || 150).total)); }, 0);
+  var wait = S.courses.filter(function (c) { return waitFee(c) > 0; }), waitE = wait.reduce(function (a, c) { return a + waitFee(c); }, 0);
+  var noGaz = Object.keys(by).filter(function (k) { return !CLIENTS[k].gaz; }), gazE = noGaz.reduce(function (a, k) { return a + by[k].ca * gazPct() / 100; }, 0);
+  var U = vehUse(d0, d1), dorm = U.filter(function (u) { return u.pct < 35; }), avg = U.length ? Math.round(U.reduce(function (a, u) { return a + u.pct; }, 0) / U.length) : 0;
+  return [
+    { k: 'plancher', ico: '🔻', t: 'Courses sous le prix plancher', v: loss.length + ' course' + (loss.length > 1 ? 's' : ''), e: lossE, s: loss.length ? 'r' : 'g', obj: 'Objectif : 0', why: 'Le prix ne couvre pas le coût de la course (gazole, chauffeur, camion, structure).', act: 'L’outil bloque sous le plancher et demande l’accord de Pascal.', list: loss },
+    { k: 'souspaye', ico: '🏢', t: 'Clients sous-payés', v: under.length + ' client' + (under.length > 1 ? 's' : ''), e: under.reduce(function (a, r) { return a + r.gap; }, 0), s: under.length ? 'o' : 'g', obj: 'Objectif : marge ≥ ' + S.params.marge + ' % par client', why: 'Leur prix au km est trop bas par rapport au coût de revient.', act: 'Renégocier la grille ou appliquer la surcharge gazole à ces clients.', under: under },
+    { k: 'nonfact', ico: '🧾', t: 'Courses pas encore facturables', v: nb.length + ' course' + (nb.length > 1 ? 's' : ''), e: nbE, s: nb.length ? 'r' : 'g', obj: 'Objectif : 0 à la fin du mois', why: 'Prix manquant, CMR manquante ou client à rattacher : sans contrôle, elles risquent de ne jamais être facturées.', act: 'Facturation › filtre Bloquées.', go: '#/exploitation/facturation' },
+    { k: 'attente', ico: '⏱️', t: 'Attente sur site facturable', v: wait.length + ' course' + (wait.length > 1 ? 's' : ''), e: waitE, s: 'b', obj: 'Facturer au-delà de ' + S.params.franchise + ' min', why: 'Avant, l’attente n’était jamais facturée. Elle est maintenant horodatée par le chauffeur.', act: 'Ajoutée automatiquement sur la facture.' },
+    { k: 'gazole', ico: '⛽', t: 'Surcharge gazole non appliquée', v: noGaz.length + ' client' + (noGaz.length > 1 ? 's' : ''), e: gazE, s: noGaz.length ? 'o' : 'g', obj: 'Indexer tous les clients', why: 'Le gazole a augmenté de ' + num(gazPct(), 1) + ' % (part carburant) depuis le prix de référence.', act: 'Paramètres › Grilles clients : cocher la surcharge.', go: '#/exploitation/parametres' },
+    { k: 'camions', ico: '🚚', t: 'Utilisation des camions', v: avg + ' % en moyenne', e: dorm.reduce(function (a, u) { return a + u.fixe; }, 0), s: dorm.length ? 'o' : 'g', obj: 'Objectif : 60 % ou plus', why: dorm.length + ' camion' + (dorm.length > 1 ? 's' : '') + ' sous 35 % : ils coûtent leur leasing et leur assurance même à l’arrêt.', act: 'Mieux répartir les courses ou rendre un véhicule au prochain renouvellement.', use: U }
+  ];
+}
+function leverCard(d0, d1) {
+  var LV = levers(d0, d1), tot = LV.filter(function (l) { return l.k !== 'attente'; }).reduce(function (a, l) { return a + l.e; }, 0);
+  return '<div class="card" style="margin-top:14px"><div class="row"><h3 style="margin:0">🎯 Leviers de rentabilité · du ' + d0 + ' au ' + d1 + ' décembre</h3><span class="sp"></span><span class="pill st-bord">≈ ' + eur(tot) + ' à aller chercher</span></div><p class="muted" style="margin-top:4px">Ce qui explique un résultat faible, et ce qu’on peut corriger. Cliquez sur un levier pour le détail.</p><div class="levs">' +
+    LV.map(function (l) { return '<div class="lev ' + l.s + ' click" data-a="levdet" data-k="' + l.k + '"><div class="lh"><span class="li">' + l.ico + '</span><b>' + l.t + '</b></div><div class="lv">' + l.v + '</div><div class="le">' + (l.k === 'attente' ? '+ ' : l.k === 'camions' ? 'coût à l’arrêt ' : 'manque ') + eur(l.e) + '</div><small>' + esc(l.obj) + '</small></div>'; }).join('') + '</div></div>';
+}
+function leverModal(k) {
+  var d0 = dayOf(ui.p0) || 1, d1 = dayOf(ui.p1) || 15, l = levers(d0, d1).filter(function (x) { return x.k === k; })[0], h = '';
+  if (l.list) h = '<div class="tscroll" style="max-height:50vh"><table><tr><th>📅 Date</th><th>Course</th><th>Client</th><th>📍 Trajet</th><th>Km</th><th>💶 Prix</th><th>🔻 Plancher</th><th>Écart</th></tr>' + l.list.map(function (c) { return '<tr><td>' + c.day + '/12</td><td><b>' + c.id + '</b></td><td>' + CLIENTS[c.cli].nom + '</td><td>' + esc(c.from) + ' → ' + esc(c.to) + '</td><td>' + c.km + '</td><td>' + eur(c.price) + '</td><td>' + eur(c.cost) + '</td><td style="color:var(--bord);font-weight:700">' + eur(c.marge) + '</td></tr>'; }).join('') + '</table></div>';
+  if (l.under) h = '<table><tr><th>Client</th><th>CA HT</th><th>€/km payé</th><th>Coût €/km</th><th>Manque pour ' + S.params.marge + ' % de marge</th></tr>' + l.under.map(function (r) { return '<tr><td><b>' + CLIENTS[r.k].nom + '</b></td><td>' + eur(r.ca) + '</td><td>' + num(r.ekm, 2) + '</td><td>' + num(r.ckm, 2) + '</td><td style="color:var(--bord);font-weight:700">' + eur(r.gap) + '</td></tr>'; }).join('') + '</table>';
+  if (l.use) h = '<table><tr><th>Camion</th><th>Courses</th><th>Km</th><th style="width:40%">Temps utilisé (sur ' + l.use[0].cap + ' h ouvrées)</th><th>Coût fixe sur la période</th></tr>' + l.use.map(function (u) { var v = VEH[u.k]; return '<tr><td><b>' + (v.frigo ? '❄️ ' : v.type === 'T1' ? '🚐 ' : '🚚 ') + v.immat + '</b><br><small>' + v.nom + '</small></td><td>' + u.n + '</td><td>' + u.km + '</td><td><div class="ubar"><i class="' + (u.pct < 35 ? 'r' : u.pct < 60 ? 'o' : 'g') + '" style="width:' + Math.min(100, u.pct) + '%"></i></div><small>' + u.pct + ' %' + (u.pct < 35 ? ' · dormant' : '') + '</small></td><td>' + eur(u.fixe) + '</td></tr>'; }).join('') + '</table><p class="note">Temps utilisé = trajet + chargement et livraison, sur 10 h par jour ouvré. Dans le vrai outil : heures réelles remontées par les boîtiers des camions (lot 3).</p>';
+  return '<h3>' + l.ico + ' ' + l.t + ' · ' + l.v + '</h3><div class="alert ' + (l.s === 'r' ? 'r' : l.s === 'o' ? 'o' : 'b') + '"><span><b>Pourquoi ça compte :</b> ' + esc(l.why) + '<br><b>Action :</b> ' + esc(l.act) + '</span></div>' + h +
+    '<div class="row" style="margin-top:10px">' + (l.go ? '<a class="btn" href="' + l.go + '">Y aller ›</a>' : '') + '<span class="sp"></span><button class="btn" data-a="closemodal">Fermer</button></div>';
+}
 function exDash() {
   var d0 = dayOf(ui.p0) || 1, d1 = dayOf(ui.p1) || 15;
   var L = histCourses().filter(function (c) { return c.day >= d0 && c.day <= d1 && CLIENTS[c.cli]; });
@@ -983,6 +1031,7 @@ function exDash() {
   var h = '<div class="card row" style="margin-bottom:14px">📅 <b>Période</b> du <input type="date" class="inp" data-f="per.p0" min="2026-12-01" max="2026-12-15" value="' + (ui.p0 || '2026-12-01') + '"> au <input type="date" class="inp" data-f="per.p1" min="2026-12-01" max="2026-12-15" value="' + (ui.p1 || '2026-12-15') + '">' +
     [['1-15', 'Tout décembre'], ['1-5', 'Semaine 1'], ['7-11', 'Semaine 2'], ['14-15', 'Cette semaine']].map(function (x) { return '<button class="btn s" data-a="per" data-r="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '<span class="sp"></span><small class="muted">Cliquez sur un client ou un indicateur pour le détail des courses.</small></div>';
   h += '<div class="grid g4">' + [['🚚', tot.n, 'courses sur la période', 'b', 'all'], ['💶', eur(tot.ca), 'chiffre d’affaires HT', 'c', 'all'], ['📈', eur(tot.mg), 'marge estimée', 'g', 'all'], ['⚠️', L.filter(function (c) { return c.marge < 0; }).length, 'courses à perte', 'o', 'loss']].map(function (k) { return '<div class="card kpi ' + k[3] + ' click" data-a="rentdet" data-k="' + k[4] + '"><div class="ki">' + k[0] + '</div><div class="v">' + k[1] + '</div><div class="l">' + k[2] + '</div></div>'; }).join('') + '</div>';
+  h += leverCard(d0, d1);
   h += '<div class="card" style="margin-top:14px"><h3>💶 Chiffre d’affaires et marge par client</h3><p class="muted" style="margin-top:0">Trait rouge : coût de revient moyen ≈ ' + num(ckm, 2) + ' €/km. ' + days + ' jours ouvrés, ' + num(tot.n / Math.max(1, days), 1) + ' courses par jour.</p><div class="tscroll"><table><tr><th>Client</th><th>🚚 Courses</th><th>💶 CA HT</th><th style="width:34%">€ par km</th><th>📈 Marge</th><th></th></tr>' +
     rows.map(function (r) {
       var w = Math.min(100, r.ekm / maxE * 100), cl = ckm / maxE * 100, bad = r.ekm < ckm;
@@ -1119,7 +1168,12 @@ function cliResults(q) {
   return L.length ? L.map(function (k) { var c = CLIENTS[k]; return '<button class="cr" data-a="pickcli" data-k="' + k + '"><b>' + esc(c.nom) + '</b><small>👤 ' + esc(c.contact) + ' · 📱 ' + (TEL[k] || '') + '</small></button>'; }).join('') : '<div class="muted" style="padding:6px">Aucun client trouvé. Ajoutez-le dans Paramètres › Grilles clients.</div>';
 }
 function pickChip() { var k = ui.waCli; return k && CLIENTS[k] ? '<span class="pick">✅ ' + esc(CLIENTS[k].nom) + ' · ' + esc(CLIENTS[k].contact) + ' <button data-a="unpick" title="Changer">✕</button></span>' : '<span class="muted">Aucun client choisi</span>'; }
-document.addEventListener('keydown', function (e) { if (e.target.id === 'help-q' && e.key === 'Enter') { e.preventDefault(); helpAsk(e.target.value); } });
+document.addEventListener('keydown', function (e) {
+  if (route().space === 'film' && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) {
+    if (e.key === ' ') { e.preventDefault(); A.fpause(); return; }
+    if (e.key === 'ArrowRight') { A.fgo({ dataset: { i: (ui.fi || 0) + 1 } }); return; }
+    if (e.key === 'ArrowLeft') { A.fgo({ dataset: { i: (ui.fi || 0) - 1 } }); return; }
+  } if (e.target.id === 'help-q' && e.key === 'Enter') { e.preventDefault(); helpAsk(e.target.value); } });
 document.addEventListener('input', function (e) { if (e.target.id === 'wa-q') { var r = document.getElementById('wa-res'); if (r) r.innerHTML = cliResults(e.target.value); } });
 function _noop() {
 }
@@ -1489,7 +1543,7 @@ var A = {
   },
   brief: function () { toast('Point envoyé à Pascal sur WhatsApp (démonstration)'); phoneNotif('🧭 Le point de Zoé', 'Demandes, marges, factures, parc : tout est résumé. Touchez pour lire.'); },
   scrollto: function (el) { var t = document.getElementById(el.dataset.t); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
-  kpi: function (el) { var K = KPI[el.dataset.k]; if (!K[4]) { go(el.dataset.k === 'demandes' ? '#/exploitation/demandes' : '#/exploitation/facturation'); return; } ui.modal = '<h3>' + K[0] + ' ' + K[1] + ' · ' + K[3]() + '</h3>' + coursesTable(K[4]()) + '<div class="row" style="margin-top:10px"><span class="sp"></span><button class="btn" data-a="closemodal">Fermer</button></div>'; render(); },
+  kpi: function (el) { var K = KPI[el.dataset.k]; if (!K[4]) { if (el.dataset.k === 'util') { ui.modal = leverModal('camions'); render(); return; } go(el.dataset.k === 'demandes' ? '#/exploitation/demandes' : el.dataset.k === 'leviers' ? '#/exploitation/tableau' : '#/exploitation/facturation'); return; } ui.modal = '<h3>' + K[0] + ' ' + K[1] + ' · ' + K[3]() + '</h3>' + coursesTable(K[4]()) + '<div class="row" style="margin-top:10px"><span class="sp"></span><button class="btn" data-a="closemodal">Fermer</button></div>'; render(); },
   kpidel: function (el) { S.kpis = S.kpis.filter(function (k) { return k !== el.dataset.k; }); commit('Indicateur retiré'); },
   kpiaddm: function () { var L = Object.keys(KPI).filter(function (k) { return S.kpis.indexOf(k) < 0; }); ui.modal = '<h3>＋ Ajouter un indicateur à l’accueil</h3>' + (L.length ? L.map(function (k) { return '<div class="bi"><span style="font-size:20px">' + KPI[k][0] + '</span><div><b>' + KPI[k][1] + '</b><br><small>Aujourd’hui : ' + KPI[k][3]() + '</small></div><button class="btn s p" data-a="kpiadd" data-k="' + k + '">Ajouter</button></div>'; }).join('') : '<p class="muted">Tous les indicateurs sont déjà affichés.</p>') + '<div class="row" style="margin-top:10px"><span class="sp"></span><button class="btn" data-a="closemodal">Fermer</button></div>'; render(); },
   kpiadd: function (el) { S.kpis.push(el.dataset.k); ui.modal = ''; commit('Indicateur ajouté à l’accueil'); },
@@ -1513,6 +1567,7 @@ var A = {
   bclear: function () { ui.bsel = {}; render(); },
   billv: function (el) { ui.billv = el.dataset.k; render(); },
   bsort: function (el) { ui.bsort = ui.bsort === el.dataset.k ? '-' + el.dataset.k : el.dataset.k; render(); },
+  levdet: function (el) { ui.modal = leverModal(el.dataset.k); render(); },
   rentdet: function (el) { ui.modal = rentModal(el.dataset.k); render(); },
   per: function (el) { var r = el.dataset.r.split('-'); ui.p0 = '2026-12-' + (r[0] < 10 ? '0' : '') + r[0]; ui.p1 = '2026-12-' + (r[1] < 10 ? '0' : '') + r[1]; render(); },
   padd: function (el) { paramAdd(el.dataset.kind, null); },
@@ -1528,8 +1583,9 @@ var A = {
   pres: function () { PREF.pres = !PREF.pres; savePref(); render(); },
   bell: function () { ui.bell = !ui.bell; render(); },
   mback: function () { ui.chiffrage = null; render(); },
-  filmstart: function () { ui.fi = 0; ui.fplay = true; PREF.tour = null; savePref(); go('#/film'); },
-  fgo: function (el) { var n = Number(el.dataset.i); if (n < 0 || n >= FILM.length) return; ui.fi = n; ui.fk = (ui.fk || 0) + 1; render(); },
+  fpause: function () { ui.fpause = !ui.fpause; var f = document.querySelector('.film'); if (f) f.classList.toggle('paused', ui.fpause); var b = document.querySelector('[data-a=fpause]'); if (b) { b.textContent = ui.fpause ? '▶ Reprendre' : '⏸ Pause'; b.classList.toggle('p', ui.fpause); } clearTimeout(FILM_T); if (!ui.fpause && ui.fplay) { var i = ui.fi || 0; if (i < FILM.length - 1) FILM_T = setTimeout(function () { if (route().space === 'film' && ui.fplay && !ui.fpause) { ui.fi = i + 1; render(); } }, 6000); } },
+  filmstart: function () { ui.fi = 0; ui.fplay = false; ui.fpause = false; PREF.tour = null; savePref(); go('#/film'); },
+  fgo: function (el) { var n = Number(el.dataset.i); if (n < 0 || n >= FILM.length) return; ui.fi = n; ui.fpause = false; ui.fk = (ui.fk || 0) + 1; render(); },
   fplay: function () { ui.fplay = !ui.fplay; render(); },
   tourold: function () { ui.keepModal = true; PREF.tour = 0; savePref(); TOUR[0][3](); render(); },
   tourgo: function (el) { ui.keepModal = true; PREF.tour = Number(el.dataset.i); TOUR[PREF.tour][3](); savePref(); render(); },
@@ -1680,6 +1736,7 @@ document.addEventListener('change', function (e) {
   }
   if (f === 'rprice') { var rq = reqById(el.dataset.id); rq.price = Math.max(0, Math.round(Number(el.value) || 0)); commit(); return; }
   if (f.indexOf('bp.') === 0) { if (ui.bper !== 'perso') { var P0 = bPeriod(); ui.bp0 = P0[0]; ui.bp1 = P0[1]; } ui[f.slice(3)] = el.value; ui.bper = 'perso'; ui.bsel = {}; render(); return; }
+  if (f === 'fauto') { ui.fplay = el.checked; render(); return; }
   if (f === 'bsel') { SEL()[el.dataset.k] = el.checked; render(); return; }
   if (f === 'bselall') { (ui.bvis || []).forEach(function (k) { SEL()[k] = el.checked; }); render(); return; }
   if (f === 'bcli') { ui.bcli = el.value; render(); return; }
