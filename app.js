@@ -318,23 +318,65 @@ function route() { var h = (location.hash || '#/').slice(2).split('/'); return {
 function go(h) { location.hash = h; }
 
 /* ---------- Rendu ---------- */
+var PREF = (function () { try { return JSON.parse(localStorage.getItem('bx-pref')) || {}; } catch (e) { return {}; } })();
+if (!PREF.view) PREF.view = 'pc'; if (!PREF.persona) PREF.persona = 'pascal';
+function savePref() { try { localStorage.setItem('bx-pref', JSON.stringify(PREF)); } catch (e) {} }
+function isTel() { return PREF.view === 'tel' && !EMBED; }
+var ICO = {
+  home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  euro: '<path d="M17 6.5A7 7 0 1 0 17 17.5M4 10h9M4 14h9"/>',
+  cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  doc: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/>',
+  box: '<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>',
+  truck: '<path d="M2 6h12v10H2zM14 10h4l3 3v3h-7z"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
+  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h1M3 12h1M3 18h1"/>', back: '<path d="M15 5l-7 7 7 7"/>'
+};
+function ic(n) { return '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + (ICO[n] || '') + '</svg>'; }
 function render() {
   var r = route(), html = '';
   document.body.classList.toggle('embed', EMBED);
-  if (r.space === 'demo') { document.getElementById('app').innerHTML = topBar('demo') + viewDemo(); return; }
+  document.body.classList.toggle('pres', !!PREF.pres);
+  if (!r.space) { location.replace('#/exploitation/jour'); return; }
+  var tour = tourPanel();
+  if (r.space === 'demo') { document.getElementById('app').innerHTML = demoBar('demo') + '<div class="wrap">' + viewDemo() + '</div>' + tour; return; }
   if (r.space === 'exploitation') html = viewExploit(r.a || 'jour');
-  else if (r.space === 'client') html = viewClient(r.a, r.b || 'suivi');
-  else if (r.space === 'livreur') html = viewDriver(r.a || 'mehdi');
-  else html = viewHome();
-  document.getElementById('app').innerHTML = topBar(r.space) + '<div class="wrap">' + html + '</div>' + (ui.modal ? '<div class="modal" data-a="closemodal"><div class="box" data-stop="1">' + ui.modal + '</div></div>' : '');
+  else if (r.space === 'client') html = clientShell(r.a, r.b || 'suivi');
+  else if (r.space === 'livreur') html = '<div class="drvwrap">' + viewDriver(r.a || 'mehdi') + '</div>';
+  else if (r.space === 'presentation') html = '<div class="wrap">' + viewHome() + '</div>';
+  document.getElementById('app').innerHTML = (EMBED ? '' : demoBar(r.space)) + html + tour + (ui.modal ? '<div class="modal" data-a="closemodal"><div class="box" data-stop="1">' + ui.modal + '</div></div>' : '');
   if (r.space === 'livreur') initSigPad();
 }
-function topBar(sp) {
-  var L = [['exploitation', '🧭 Exploitation'], ['client', '🏢 Espace client'], ['livreur', '🚚 Livreur'], ['demo', '🖥️ Démo 3 écrans']];
-  return '<div class="fict">Maquette de démonstration · toutes les données sont fictives · <a href="#" data-a="reset">remettre la démo à zéro</a></div>' +
-    '<header class="top"><div class="in"><a href="#/"><img src="logo.svg" alt="Best Express"></a>' +
-    '<div class="ttl">Outil d’exploitation<small>Rapide &amp; sécurisé · maquette</small></div><nav>' +
-    L.map(function (l) { return '<a href="#/' + l[0] + '" class="' + (sp === l[0] ? 'on' : '') + '">' + l[1] + '</a>'; }).join('') + '</nav></div></header>';
+function demoBar(sp) {
+  return '<div class="dbar"><b>Best Express</b><span class="dim">Maquette · données fictives</span>' +
+    '<label>Espace <select data-f="space"><option value="exploitation"' + (sp === 'exploitation' ? ' selected' : '') + '>Exploitation</option><option value="client"' + (sp === 'client' ? ' selected' : '') + '>Client</option><option value="livreur"' + (sp === 'livreur' ? ' selected' : '') + '>Livreur</option><option value="demo"' + (sp === 'demo' ? ' selected' : '') + '>3 écrans en direct</option></select></label>' +
+    (sp === 'livreur' || sp === 'demo' ? '' : '<label>Affichage <select data-f="view"><option value="pc"' + (PREF.view === 'pc' ? ' selected' : '') + '>Ordinateur</option><option value="tel"' + (PREF.view === 'tel' ? ' selected' : '') + '>Téléphone</option></select></label>') +
+    '<span class="sp"></span><button class="dbtn' + (PREF.pres ? ' on' : '') + '" data-a="pres">💡 Mode présentation</button><button class="dbtn gold" data-a="tourstart">▶ Démo guidée</button><button class="dbtn" data-a="reset">↺ Remettre à zéro</button></div>';
+}
+function bellItems() {
+  var L = S.requests.filter(isPending).map(function (r) { return ['📲', cliNom(r.cli) + ' attend une réponse', 'depuis ' + waitMin(r) + ' min', 'answer', r.id]; });
+  planIssues().filter(function (i) { return i.lvl === 'r'; }).forEach(function (i) { L.push(['🗓️', 'Planning de demain', i.txt, 'go', '#/exploitation/planning']); });
+  parcAlerts().filter(function (a) { return a.lvl === 'r'; }).forEach(function (a) { L.push(['🔧', a.what, a.who, 'go', '#/exploitation/parc']); });
+  return L;
+}
+function appHead(title, sub, withBell) {
+  var B = bellItems(), per = PREF.persona === 'zoe' ? 'Zoé' : 'Pascal';
+  return '<header class="ahead"><a href="#/exploitation/jour" class="logo"><img src="logo.svg" alt="Best Express"></a><div class="atitle">' + title + (sub ? '<small>' + sub + '</small>' : '') + '</div>' +
+    (withBell ? '<div class="search">' + ic('search') + '<input placeholder="Rechercher une course, un client, une facture…"></div>' : '<span class="sp"></span>') +
+    (withBell ? '<button class="bell" data-a="bell" title="Notifications">' + ic('bell') + (B.length ? '<span class="bn">' + B.length + '</span>' : '') + '</button>' +
+      '<label class="who"><span class="av">' + per[0] + '</span><select data-f="persona"><option value="pascal"' + (per === 'Pascal' ? ' selected' : '') + '>Pascal · dirigeant</option><option value="zoe"' + (per === 'Zoé' ? ' selected' : '') + '>Zoé · exploitation</option></select></label>' : '') +
+    '</header>' + (ui.bell && withBell ? '<div class="bellbox">' + (B.length ? B.map(function (x) { return '<div class="bi"><span>' + x[0] + '</span><div><b>' + esc(x[1]) + '</b><br><small>' + esc(x[2]) + '</small></div><button class="btn s" data-a="' + x[3] + '" ' + (x[3] === 'go' ? 'data-h="' + x[4] + '"' : 'data-id="' + x[4] + '"') + '>Voir</button></div>'; }).join('') : '<p class="muted">Rien en attente 👍</p>') + '</div>' : '');
+}
+function pageHead(title, extra) { return '<div class="phead"><div><small class="muted">Mardi 15 décembre · ' + S.clock + '</small><h1>' + title + '</h1></div><span class="sp"></span>' + (extra || '') + '</div>'; }
+function phone(inner, tabs) { return '<div class="devwrap"><div class="device"><div class="notch"></div><div class="dscreen">' + inner + '</div>' + (tabs ? '<nav class="tabbar">' + tabs + '</nav>' : '') + '</div></div>'; }
+function clientShell(cli, tab) {
+  var inner = viewClient(cli, tab);
+  if (!isTel() || !CLIENTS[cli]) return appHead('Espace client', CLIENTS[cli] ? CLIENTS[cli].nom : 'donneurs d’ordre', false) + '<div class="wrap">' + inner + '</div>';
+  var T = [['suivi', 'home', 'En cours'], ['courses', 'doc', 'Courses'], ['factures', 'euro', 'Factures'], ['demande', 'plus', 'Demander']];
+  return phone('<div class="mhead"><img src="logo.svg" alt=""><b>' + CLIENTS[cli].nom + '</b></div><div class="mbody client-m">' + inner + '</div>', T.map(function (t) { return '<a href="#/client/' + cli + '/' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + ic(t[1]) + '<span>' + t[2] + '</span></a>'; }).join(''));
 }
 
 /* ----- Accueil ----- */
@@ -371,25 +413,57 @@ function viewHome() {
 }
 
 /* ----- Exploitation ----- */
-function viewExploit(tab) {
-  var nReq = S.requests.filter(function (r) { return r.st === 'nouvelle' || r.st === 'pdf'; }).length;
-  var nBill = S.courses.filter(function (c) { return c.bill === 'a_controler' || c.bill === 'bloquee'; }).length;
-  var nParc = parcAlerts().filter(function (a) { return a.lvl === 'r'; }).length;
-  var T = [['jour', '📍 Aujourd’hui', 0], ['demandes', '📲 Demandes et chiffrage', nReq], ['planning', '🗓️ Planning du soir', 0], ['facturation', '🧾 Facturation · Zoé', nBill], ['archives', '🗂️ Archives CMR', 0], ['parc', '🔧 Parc et échéances', nParc], ['tableau', '📊 Tableau de bord', 0], ['parametres', '⚙️ Grilles et paramètres', 0]];
-  var h = '<div class="row"><h1 style="margin:0">Exploitation</h1><span class="pill st-bord">Pascal + Zoé</span><span class="sp"></span><span class="muted">Mardi 15 décembre · ' + S.clock + '</span></div>';
-  h += '<div class="tabs">' + T.map(function (t) { return '<button data-a="go" data-h="#/exploitation/' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + (t[2] ? '<span class="n">' + t[2] + '</span>' : '') + '</button>'; }).join('') + '</div>';
-  h += pendingBar();
-  h += ({ jour: exToday, demandes: exRequests, planning: exPlanning, facturation: exBilling, archives: exArchives, parc: exParc, tableau: exDash, parametres: exParams }[tab] || exToday)();
-  return h;
+var EXNAV = [['jour', 'Accueil', 'home'], ['demandes', 'Cotations', 'euro'], ['planning', 'Planification', 'cal'], ['facturation', 'Facturation', 'doc'], ['archives', 'Archives CMR', 'box'], ['parc', 'Parc et échéances', 'truck'], ['tableau', 'Rentabilité', 'chart'], ['parametres', 'Paramètres', 'gear']];
+function exCounts() {
+  return { jour: actionList().length, demandes: S.requests.filter(isPending).length, planning: planIssues().filter(function (i) { return i.lvl === 'r'; }).length,
+    facturation: S.courses.filter(function (c) { return c.bill === 'a_controler' || c.bill === 'bloquee'; }).length, parc: parcAlerts().filter(function (a) { return a.lvl === 'r'; }).length };
 }
-
+function viewExploit(tab) {
+  var N = exCounts(), nav = EXNAV.filter(function (n) { return n[0] === tab; })[0] || EXNAV[0];
+  var F = { jour: exHome, demandes: isTel() ? mobileQuotes : exRequests, planning: exPlanning, facturation: exBilling, archives: exArchives, parc: exParc, tableau: exDash, parametres: exParams };
+  var extra = tab === 'demandes' && !isTel() ? '<button class="btn" data-a="simform">' + ic('plus') + ' Simuler une demande du formulaire</button>' : '';
+  var body = (tab === 'demandes' && isTel() ? '' : pageHead(tab === 'jour' ? 'Bonjour ' + (PREF.persona === 'zoe' ? 'Zoé' : 'Pascal') : nav[1], extra)) + (F[tab] || exHome)();
+  if (isTel()) {
+    var TB = [['jour', 'home', 'Accueil'], ['demandes', 'euro', 'Cotations'], ['planning', 'cal', 'Planning'], ['facturation', 'doc', 'Factures'], ['parc', 'truck', 'Parc']];
+    return phone('<div class="mhead"><img src="logo.svg" alt=""><b>Exploitation</b><span class="sp"></span><button class="bell" data-a="bell">' + ic('bell') + (bellItems().length ? '<span class="bn">' + bellItems().length + '</span>' : '') + '</button></div>' + (ui.bell ? '<div class="bellbox m">' + bellItems().map(function (x) { return '<div class="bi"><span>' + x[0] + '</span><div><b>' + esc(x[1]) + '</b><br><small>' + esc(x[2]) + '</small></div></div>'; }).join('') + '</div>' : '') + '<div class="mbody">' + body + '</div>',
+      TB.map(function (t) { return '<a href="#/exploitation/' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + ic(t[1]) + '<span>' + t[2] + '</span>' + (N[t[0]] ? '<i>' + N[t[0]] + '</i>' : '') + '</a>'; }).join(''));
+  }
+  return appHead('Exploitation', 'Pascal et Zoé', true) + '<div class="app"><aside class="side"><nav>' + EXNAV.map(function (n) { return '<a href="#/exploitation/' + n[0] + '" class="' + (tab === n[0] ? 'on' : '') + '">' + ic(n[2]) + '<span>' + n[1] + '</span>' + (N[n[0]] ? '<i>' + N[n[0]] + '</i>' : '') + '</a>'; }).join('') + '</nav>' +
+    '<div class="sidefoot"><small>Prochaine étape</small><b>Planning du soir à 18h</b></div></aside><main class="main">' + body + '</main></div>';
+}
+function actionList() {
+  var L = [];
+  S.requests.filter(isPending).forEach(function (r) { var m = waitMin(r); L.push({ p: m >= 15 ? 1 : 2, who: 'Pascal', t: cliNom(r.cli) + ' attend un prix', s: r.canal + ' · ' + r.from + ' → ' + r.to, ts: r.ts, b: '<button class="btn s p" data-a="answer" data-id="' + r.id + '">Vérifier la cotation</button>' + (PREF.persona === 'zoe' ? '<button class="btn s" data-a="nudge" data-id="' + r.id + '">📣 Relancer Pascal</button>' : '') }); });
+  parcAlerts().filter(function (a) { return a.lvl === 'r'; }).forEach(function (a) { L.push({ p: 1, who: 'Pascal', t: a.what + ' dépassé', s: a.who + ' · à régler avant d’affecter le véhicule', b: '<button class="btn s" data-a="go" data-h="#/exploitation/parc">Voir le parc</button>' }); });
+  var pi = planIssues().filter(function (i) { return i.lvl === 'r'; });
+  if (pi.length) L.push({ p: 2, who: 'Pascal', t: 'Planning de demain : ' + pi.length + ' conflit' + (pi.length > 1 ? 's' : '') + ' à régler', s: pi[0].txt, b: '<button class="btn s" data-a="go" data-h="#/exploitation/planning">Planifier</button>' });
+  S.courses.filter(function (c) { return c.date === TODAY && marginOf(c) != null && marginOf(c) < 0; }).forEach(function (c) { L.push({ p: 2, who: 'Pascal', t: c.id + ' · ' + cliNom(c.cli) + ' : course à perte', s: 'Marge ' + eur(marginOf(c)) + ' : revoir le tarif de ce client', b: '<button class="btn s" data-a="go" data-h="#/exploitation/tableau">Voir la rentabilité</button>' }); });
+  S.courses.filter(function (c) { return c.bill === 'bloquee'; }).forEach(function (c) { L.push({ p: 2, who: 'Zoé', t: c.id + ' · ' + cliNom(c.cli), s: billIssues(c).join(', ') || 'Bloquée avant facture', b: '<button class="btn s" data-a="go" data-h="#/exploitation/facturation">Contrôler le dossier</button>' }); });
+  S.invoices.filter(function (i) { return i.st !== 'payee' && lateOf(i) > 0; }).forEach(function (i) { L.push({ p: 2, who: 'Zoé', t: 'Facture ' + i.n + ' · ' + cliNom(i.cli) + ' en retard', s: lateOf(i) + ' jours après l’échéance · ' + eur(i.ht) + ' HT', b: '<button class="btn s" data-a="go" data-h="#/exploitation/facturation">Relancer</button>' }); });
+  return L;
+}
+function exHome() {
+  var t = exToday(), cut = t.indexOf('<div class="grid g2" style="margin-top:14px;grid-template-columns:2fr 1fr">');
+  var flt = ui.actf || (PREF.persona === 'zoe' ? 'Zoé' : 'Tous');
+  var L = actionList().filter(function (x) { return flt === 'Tous' || x.who === flt; });
+  var grp = [[1, 'À traiter en priorité', 'r'], [2, 'À traiter aujourd’hui', 'o']];
+  var h = t.slice(0, cut) + '<div class="row" style="margin:20px 0 8px"><h2 style="margin:0">Actions en attente</h2><span class="sp"></span><label class="muted">Afficher <select data-f="actf">' + ['Tous', 'Pascal', 'Zoé'].map(function (o) { return '<option' + (o === flt ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></label></div>';
+  grp.forEach(function (g) {
+    var G = L.filter(function (x) { return x.p === g[0]; }); if (!G.length) return;
+    h += '<div class="acts ' + g[2] + '"><div class="ah">' + g[1] + ' <span>' + G.length + '</span></div>' + G.map(function (x) {
+      return '<div class="ai"><span class="whoc ' + (x.who === 'Zoé' ? 'z' : 'p') + '">' + x.who + '</span><div class="at"><b>' + esc(x.t) + '</b><small>' + esc(x.s) + (x.ts ? ' · <span class="chrono-in" data-ts="' + x.ts + '">⏱️ ' + chronoTxt(Date.now() - x.ts) + '</span>' : '') + '</small></div><div class="ab">' + x.b + '</div></div>'; }).join('') + '</div>';
+  });
+  if (!L.length) h += '<div class="card">✅ Rien en attente pour ' + flt + '.</div>';
+  var brief = '<div style="margin-top:18px">' + zoeBrief() + '</div>';
+  return h + (PREF.persona === 'zoe' ? brief + t.slice(cut) : t.slice(cut) + brief);
+}
 function exToday() {
   var today = S.courses.filter(function (c) { return c.date === TODAY; });
   var done = today.filter(function (c) { return c.st === 'livree'; }).length;
   var run = today.filter(function (c) { return ['au_chargement', 'chargee', 'en_route', 'sur_place'].indexOf(c.st) >= 0; }).length;
   var ca = today.reduce(function (s, c) { return s + (c.price || 0) + waitFee(c); }, 0);
   var marge = today.reduce(function (s, c) { return s + (marginOf(c) || 0); }, 0);
-  var h = zoeBrief() + '<div class="grid g4">' +
+  var h = '<div class="grid g4">' +
     '<div class="card kpi b"><div class="v">' + today.length + '</div><div class="l">courses aujourd’hui</div></div>' +
     '<div class="card kpi o"><div class="v">' + run + ' / ' + done + '</div><div class="l">en cours / livrées</div></div>' +
     '<div class="card kpi c"><div class="v">' + eur(ca) + '</div><div class="l">chiffre d’affaires du jour (HT)</div></div>' +
@@ -409,7 +483,7 @@ function exToday() {
 function minsSince(at) { var a = at.split(':'), b = S.clock.split(':'); return Math.max(1, (+b[0] * 60 + +b[1]) - (+a[0] * 60 + +a[1])); }
 function exRequests() {
   var list = S.requests.slice().reverse();
-  var h = '<div class="alert b">⭐ <span>Ce que Dashdoc ne fait pas : la demande WhatsApp est lue et chiffrée, avec <b>prix plancher et marge avant d’accepter</b>. Les ordres reçus par mail ou PDF sont lus par l’IA, la course arrive pré-remplie.</span></div>';
+  var h = pendingBar() + '<div class="alert b tip">⭐ <span>Ce que Dashdoc ne fait pas : la demande WhatsApp est lue et chiffrée, avec <b>prix plancher et marge avant d’accepter</b>. Les ordres reçus par mail ou PDF sont lus par l’IA, la course arrive pré-remplie.</span></div>';
   h += '<div class="grid g2" style="grid-template-columns:1fr 1.35fr"><div>';
   list.forEach(function (r) {
     var stp = { nouvelle: ['Nouvelle', 'st-bord'], pdf: ['PDF à lire', 'st-bord'], lu: ['Lu par l’IA', 'st-or'], proposee: ['Proposition envoyée', 'st-or'], acceptee: ['Course créée', 'st-vert'], refusee: ['Refusée', 'st-gris'] }[r.st];
@@ -565,7 +639,7 @@ function exBilling() {
     '<div class="card kpi b"><div class="v">' + C.filter(function (c) { return c.bill === 'bloquee'; }).length + '</div><div class="l">🚧 bloquées avant facture</div></div>' +
     '<div class="card kpi c"><div class="v">' + ready.length + '</div><div class="l">🧾 prêtes pour la facture de fin de mois</div></div>' +
     '<div class="card kpi g"><div class="v">' + eur(late.reduce(function (s, i) { return s + i.ht; }, 0)) + '</div><div class="l">📨 en retard de paiement (HT)</div></div></div>';
-  h += '<div class="alert b" style="margin-top:12px">ℹ️ <span>Fini la saisie après coup dans Dashdoc : chaque course livrée arrive ici avec sa CMR (e-CMR signée ou CMR papier tamponnée scannée sur place), les photos, l’heure de livraison et l’attente horodatée. Une course ne passe en facture que si <b>prix, CMR et client</b> sont là.</span></div>';
+  h += '<div class="alert b tip" style="margin-top:12px">ℹ️ <span>Fini la saisie après coup dans Dashdoc : chaque course livrée arrive ici avec sa CMR (e-CMR signée ou CMR papier tamponnée scannée sur place), les photos, l’heure de livraison et l’attente horodatée. Une course ne passe en facture que si <b>prix, CMR et client</b> sont là.</span></div>';
   h += '<h3 style="margin-top:18px">1 · Contrôler</h3>';
   if (!ctrl.length) h += '<div class="card muted">Rien à contrôler. Les prochaines courses livrées arriveront ici automatiquement.</div>';
   h += '<div class="grid g2">' + ctrl.map(function (c) {
@@ -719,7 +793,7 @@ function pendingBar() {
   var gauge = Math.min(100, worst / 20 * 100);
   var h = '<div class="card pend ' + lvl + '" style="margin-bottom:14px"><div class="row"><b style="font-size:16px">' + (P.length ? '🚨 ' + P.length + ' demande' + (P.length > 1 ? 's' : '') + ' sans réponse' : '✅ Aucune demande en attente') + '</b>' +
     '<div class="gauge" title="Jauge d’alerte : vert moins de 5 min, orange moins de 15 min, rouge au-delà"><div style="width:' + gauge + '%"></div></div><small class="muted">objectif : réponse en moins de 5 min</small><span class="sp"></span>' +
-    '<button class="btn s" data-a="simform">📲 Simuler une demande via le formulaire</button></div>';
+    (route().a === 'demandes' ? '' : '<button class="btn s" data-a="simform">📲 Simuler une demande via le formulaire</button>') + '</div>';
   if (P.length) h += '<div class="pendl">' + P.map(function (r) {
     var icon = r.canal === 'WhatsApp' ? '💬' : r.canal.indexOf('Mail') === 0 ? '📧' : '📝';
     return '<div class="row pi"><span>' + icon + ' <b>' + cliNom(r.cli) + '</b> <small class="muted">' + r.canal + ' · arrivée ' + r.at + '</small></span><span class="pill chrono ' + chronoCls(r) + '" data-ts="' + r.ts + '">⏱️ en attente depuis ' + chronoTxt(Date.now() - r.ts) + '</span><span class="sp"></span>' +
@@ -728,9 +802,10 @@ function pendingBar() {
   return h + '</div>';
 }
 setInterval(function () {
-  var els = document.querySelectorAll('.chrono[data-ts]'); if (!els.length) return;
+  var els = document.querySelectorAll('.chrono[data-ts]'); document.querySelectorAll('.chrono-in[data-ts]').forEach(function (el) { el.textContent = '⏱️ ' + chronoTxt(Date.now() - Number(el.dataset.ts)); }); if (!els.length) return;
   var worst = 0;
   els.forEach(function (el) { var ms = Date.now() - Number(el.dataset.ts), m = Math.floor(ms / 60000); worst = Math.max(worst, m); el.textContent = '⏱️ en attente depuis ' + chronoTxt(ms); el.className = 'pill chrono ' + (m < 5 ? 'st-vert' : m < 15 ? 'st-or' : 'st-bord'); });
+  document.querySelectorAll('.chrono-in[data-ts]').forEach(function (el) { el.textContent = '⏱️ ' + chronoTxt(Date.now() - Number(el.dataset.ts)); });
   var g = document.querySelector('.gauge > div'); if (g) g.style.width = Math.min(100, worst / 20 * 100) + '%';
   var c = document.querySelector('.pend'); if (c) c.className = 'card pend ' + (worst < 5 ? 'g' : worst < 15 ? 'o' : 'r');
 }, 1000);
@@ -761,6 +836,53 @@ function waOfferModal(r) {
     '<div class="b out draft">' + esc(txt) + '<small>brouillon prêt · à envoyer</small></div></div>' +
     '<p style="font-size:12px;color:var(--gris)">Lien utilisé : wa.me/' + num + '?text=… (numéro fictif)</p>' +
     '<div class="row"><span class="sp"></span><button class="btn" data-a="closemodal">Annuler</button><button class="btn p" data-a="propose" data-id="' + r.id + '">➤ Envoyer dans WhatsApp</button></div>';
+}
+
+
+/* ----- Cotation sur iPhone (Pascal) ----- */
+function mobileQuotes() {
+  var r = ui.chiffrage && reqById(ui.chiffrage);
+  if (r) return mobileQuote(r);
+  var P = S.requests.slice().reverse();
+  return '<h2 class="mt">Cotations</h2><button class="btn s" style="margin-bottom:10px" data-a="simform">' + ic('plus') + ' Simuler une demande</button>' + P.map(function (r) {
+    var pend = isPending(r), icon = r.canal === 'WhatsApp' ? '💬' : r.canal.indexOf('Mail') === 0 ? '📧' : '📝';
+    return '<a class="mcard" data-a="chiffrer" data-id="' + r.id + '"><div class="row"><b>' + icon + ' ' + cliNom(r.cli) + '</b><span class="sp"></span>' + (pend ? '<span class="pill chrono ' + chronoCls(r) + '" data-ts="' + r.ts + '">⏱️ ' + chronoTxt(Date.now() - r.ts) + '</span>' : '<span class="pill st-vert">' + (r.st === 'proposee' ? 'Offre envoyée' : r.st === 'acceptee' ? 'Acceptée' : 'Refusée') + '</span>') + '</div><small class="muted">' + esc(r.from) + ' → ' + esc(r.to) + '<br>' + esc(r.goods) + ' · ' + esc(r.when) + '</small></a>';
+  }).join('');
+}
+function mobileQuote(r) {
+  var back = '<button class="mback" data-a="mback">' + ic('back') + ' Cotations</button>';
+  if (r.st === 'pdf') return back + '<div class="mcard"><b>📧 ' + cliNom(r.cli) + '</b><div class="msg mail" style="margin:8px 0">' + esc(r.text) + '\n📎 ' + esc(r.pdf) + '</div><button class="btn p wide" data-a="aicheck" data-id="' + r.id + '">🤖 Lire l’ordre avec l’IA</button></div>';
+  var p = S.params, k = costOf(r.km, r.veh, { adr: r.adr }), g = gridPrice(r.cli, r.km, { adr: r.adr, urg: r.urg });
+  if (r.price == null) r.price = r.clientPrice != null ? r.clientPrice : learnedPrice(r);
+  if (r.suggest == null) r.suggest = r.price;
+  var m = r.price - k.total, pct = Math.round(m / r.price * 100), w = zoeCan(r, k), rt = learnRatio(r.cli);
+  var vlab = { T1: 'Fourgon 12 m³', T2: 'Porteur 20 m³ hayon', FR: 'Frigorifique 20 m³' };
+  var act = (r.st === 'nouvelle' || r.st === 'lu') ? '<button class="btn p wide big" data-a="waoffer" data-id="' + r.id + '">💬 Envoyer l’offre sur WhatsApp</button>' : r.st === 'proposee' ? '<button class="btn wide" data-a="accept" data-id="' + r.id + '">Simuler : le client accepte</button>' : '<div class="pill st-vert" style="display:block;text-align:center;padding:10px">✅ Course ' + esc(r.course || '') + ' créée</div>';
+  return back + '<div class="mq"><div class="row"><b style="font-size:17px">' + cliNom(r.cli) + '</b><span class="sp"></span>' + (isPending(r) ? '<span class="pill chrono ' + chronoCls(r) + '" data-ts="' + r.ts + '">⏱️ ' + chronoTxt(Date.now() - r.ts) + '</span>' : '') + '</div>' +
+    (r.text ? '<div class="bub">' + esc(r.text) + '<small>' + r.at + '</small></div>' : '') +
+    '<div class="mfacts"><div>⬆ ' + esc(r.from) + '</div><div>⬇ ' + esc(r.to) + '</div><div>🕒 ' + esc(r.when) + ' · 📦 ' + esc(r.goods) + '</div><div>🚚 <select data-f="req.veh" data-id="' + r.id + '">' + ['T1', 'T2', 'FR'].map(function (v) { return '<option value="' + v + '"' + (r.veh === v ? ' selected' : '') + '>' + vlab[v] + '</option>'; }).join('') + '</select> · ' + r.km + ' km</div></div>' +
+    '<div class="mprice"><button data-a="price" data-id="' + r.id + '" data-d="-10">−</button><div><small>Prix proposé HT</small><b>' + eur(r.price) + '</b></div><button data-a="price" data-id="' + r.id + '" data-d="10">+</button></div>' +
+    '<div class="chips"><span class="' + (m < 0 ? 'bad' : pct < p.marge ? 'mid' : 'ok') + '">Marge ' + eur(m) + ' · ' + pct + ' %</span><span>Plancher ' + eur(k.total) + '</span><span>Grille ' + eur(g.total) + '</span></div>' +
+    (rt !== 1 ? '<div class="mlearn">🧠 Pascal corrige ce client de ' + (rt > 1 ? '+' : '') + num((rt - 1) * 100, 1) + ' % en moyenne. ' + (r.price !== learnedPrice(r) ? '<button class="btn s" data-a="price" data-id="' + r.id + '" data-d="appris">Prix appris : ' + eur(learnedPrice(r)) + '</button>' : 'Prix appris appliqué.') + '</div>' : '') +
+    '<div class="mrule ' + (w.length ? 'o' : 'g') + '">' + (w.length ? '⏸️ Pascal valide : ' + w.join(', ') : '✅ Zoé peut l’envoyer seule si besoin') + '</div>' +
+    '<details class="mdet"><summary>Détail du coût</summary><table><tr><td>Gazole, pneus, entretien</td><td>' + eur(k.route) + '</td></tr><tr><td>Chauffeur (' + hh(k.hours) + ')</td><td>' + eur(k.drv) + '</td></tr><tr><td>Véhicule</td><td>' + eur(k.fixe) + '</td></tr>' + (r.adr ? '<tr><td>ADR</td><td>' + eur(k.adr) + '</td></tr>' : '') + '<tr><td>Structure</td><td>' + eur(k.struct) + '</td></tr></table></details>' +
+    '<div class="msticky">' + act + '</div></div>';
+}
+
+/* ----- Démo guidée ----- */
+var TOUR = [
+  ['💬', '9h31 · Une demande arrive sur WhatsApp', 'Julie (Nord Affrètement) écrit à Pascal. L’accusé de réception part tout seul. Pascal colle le message : le chiffrage est prêt sur son iPhone.', function () { PREF.view = 'tel'; ui.chiffrage = 'WA-1'; ui.modal = ''; go('#/exploitation/demandes'); }],
+  ['💶', 'Pascal vérifie le prix et l’envoie', 'Prix plancher, marge et prix appris de ses corrections. Un bouton rouvre la conversation de Julie avec l’offre déjà écrite.', function () { PREF.view = 'tel'; ui.chiffrage = 'WA-1'; ui.modal = waOfferModal(reqById('WA-1')); go('#/exploitation/demandes'); }],
+  ['✅', 'Julie accepte en un clic', 'Elle accepte depuis son lien. La course est créée dans le planning, sans ressaisie. Julie la suit dans son espace.', function () { var r = reqById('WA-1'); ui.modal = ''; if (r.st === 'nouvelle' || r.st === 'lu') A.propose({ dataset: { id: 'WA-1' } }); if (r.st === 'proposee') A.accept({ dataset: { id: 'WA-1' } }); PREF.view = 'pc'; go('#/client/na/suivi'); }],
+  ['🗓️', '18h · Pascal valide le planning de demain', 'Livreurs et camions déjà proposés. L’outil signale les conflits (ADR, frigo, contrôle technique). Toutes les missions partent d’un coup.', function () { PREF.view = 'pc'; PREF.persona = 'pascal'; go('#/exploitation/planning'); }],
+  ['🚚', 'Le livreur livre et scanne la CMR', 'Une course à la fois sur son téléphone : statuts, attente horodatée, CMR signée ou scannée chez le client.', function () { go('#/livreur/mehdi'); }],
+  ['🧾', 'Zoé contrôle et facture le jour même', 'La CMR est déjà là. Zoé contrôle, la facture sort au format Dashdoc, les relances partent toutes seules.', function () { PREF.view = 'pc'; PREF.persona = 'zoe'; go('#/exploitation/facturation'); }]
+];
+function tourPanel() {
+  if (EMBED || PREF.tour == null) return '';
+  var i = PREF.tour, t = TOUR[i];
+  return '<div class="tour"><div class="row"><small>Démo guidée · ' + (i + 1) + '/' + TOUR.length + '</small><span class="sp"></span><button class="x" data-a="tourend">✕</button></div><div class="tdots">' + TOUR.map(function (x, j) { return '<span class="' + (j <= i ? 'on' : '') + '"></span>'; }).join('') + '</div>' +
+    '<b>' + t[0] + ' ' + t[1] + '</b><p>' + t[2] + '</p><div class="row">' + (i ? '<button class="btn s" data-a="tourgo" data-i="' + (i - 1) + '">‹ Précédent</button>' : '') + '<span class="sp"></span>' + (i < TOUR.length - 1 ? '<button class="btn s p" data-a="tourgo" data-i="' + (i + 1) + '">Suivant ›</button>' : '<button class="btn s p" data-a="tourend">Terminer</button>') + '</div></div>';
 }
 
 /* ----- Espace client ----- */
@@ -836,7 +958,7 @@ function exArchives() {
     '<div class="card kpi g"><div class="v">' + all.filter(function (r) { return r.scan; }).length + '</div><div class="l">📷 CMR papier scannées sur place</div></div>' +
     '<div class="card kpi b"><div class="v">' + all.filter(function (r) { return !r.scan; }).length + '</div><div class="l">✍️ e-CMR signées au doigt</div></div>' +
     '<div class="card kpi o"><div class="v">' + miss.length + '</div><div class="l">⬜ CMR manquante (' + miss.map(function (c) { return c.id; }).join(', ') + ')</div></div></div>';
-  h += '<div class="alert b" style="margin-top:12px">ℹ️ <span>Plus d’archivage à la main : chaque CMR est <b>classée toute seule</b> par client, par mois et par course, <b>jointe à la facture</b> et <b>conservée 10 ans</b> avec sauvegarde. L’original papier va dans la bannette, puis dans la boîte du mois.</span></div>';
+  h += '<div class="alert b tip" style="margin-top:12px">ℹ️ <span>Plus d’archivage à la main : chaque CMR est <b>classée toute seule</b> par client, par mois et par course, <b>jointe à la facture</b> et <b>conservée 10 ans</b> avec sauvegarde. L’original papier va dans la bannette, puis dans la boîte du mois.</span></div>';
   h += '<div class="card" style="margin-top:12px"><div class="row">' +
     '<label>Client <select data-f="arch.cli"><option value="">Tous</option>' + Object.keys(CLIENTS).map(function (k) { return '<option value="' + k + '"' + (f.cli === k ? ' selected' : '') + '>' + CLIENTS[k].nom + '</option>'; }).join('') + '</select></label>' +
     '<label>Mois <select data-f="arch.mois"><option value="">Tous</option><option value="12"' + (f.mois === '12' ? ' selected' : '') + '>Décembre 2026</option><option value="11"' + (f.mois === '11' ? ' selected' : '') + '>Novembre 2026</option></select></label>' +
@@ -970,7 +1092,7 @@ function newPlanCourse(o) {
   S.courses.push(c); return c;
 }
 var A = {
-  go: function (el) { go(el.dataset.h); },
+  go: function (el) { ui.bell = false; go(el.dataset.h); },
   reset: function () { localStorage.removeItem(KEY); load(); ui = { modal: '', sel: null, chiffrage: null, prefill: null, sigData: null }; commit('Démo remise à zéro'); if (isDemo()) location.reload(); },
   closemodal: function () { ui.modal = ''; render(); },
   step: function () {
@@ -1024,7 +1146,13 @@ var A = {
     commit();
   },
   brief: function () { toast('Point envoyé à Pascal sur WhatsApp (démonstration)'); phoneNotif('🧭 Le point de Zoé', 'Demandes, marges, factures, parc : tout est résumé. Touchez pour lire.'); },
-  answer: function (el) { ui.chiffrage = el.dataset.id; if (route().a === 'demandes') render(); else go('#/exploitation/demandes'); },
+  pres: function () { PREF.pres = !PREF.pres; savePref(); render(); },
+  bell: function () { ui.bell = !ui.bell; render(); },
+  mback: function () { ui.chiffrage = null; render(); },
+  tourstart: function () { ui.keepModal = true; PREF.tour = 0; savePref(); TOUR[0][3](); render(); },
+  tourgo: function (el) { ui.keepModal = true; PREF.tour = Number(el.dataset.i); TOUR[PREF.tour][3](); savePref(); render(); },
+  tourend: function () { PREF.tour = null; savePref(); render(); },
+  answer: function (el) { ui.chiffrage = el.dataset.id; ui.bell = false; if (route().a === 'demandes') render(); else go('#/exploitation/demandes'); },
   nudge: function (el) { var r = reqById(el.dataset.id); commit('Pascal relancé : notification renvoyée sur son iPhone', { who: 'Zoé', txt: 'Relance de Pascal : ' + cliNom(r.cli) + ' attend depuis ' + waitMin(r) + ' min.' }); phoneNotif('📣 Zoé vous relance', cliNom(r.cli) + ' attend une réponse depuis ' + waitMin(r) + ' min'); },
   simform: function () {
     var ks = Object.keys(CLIENTS), k = ks[(S.requests.length * 3) % ks.length];
@@ -1140,6 +1268,10 @@ document.addEventListener('click', function (e) {
 document.addEventListener('change', function (e) {
   var el = e.target, f = el.dataset && el.dataset.f; if (!f) return;
   if (f.indexOf('arch.') === 0) { ui.arch = ui.arch || { cli: '', mois: '', q: '' }; ui.arch[f.slice(5)] = el.value; render(); return; }
+  if (f === 'space') { go({ exploitation: '#/exploitation/jour', client: '#/client/' + (route().space === 'client' && route().a ? route().a : 'na') + '/suivi', livreur: '#/livreur/mehdi', demo: '#/demo' }[el.value]); return; }
+  if (f === 'view') { PREF.view = el.value; savePref(); render(); return; }
+  if (f === 'persona') { PREF.persona = el.value; ui.actf = null; savePref(); render(); return; }
+  if (f === 'actf') { ui.actf = el.value; render(); return; }
   if (f === 'switchcli') { go('#/client/' + el.value + '/suivi'); return; }
   if (f === 'autorelance') { S.autoRelance = el.checked; commit(el.checked ? 'Relances automatiques activées' : 'Relances automatiques désactivées'); return; }
   if (f === 'gaz') { S.gaz[el.dataset.k] = el.checked; CLIENTS[el.dataset.k].gaz = el.checked; commit('Surcharge gazole ' + (el.checked ? 'activée' : 'désactivée') + ' pour ' + CLIENTS[el.dataset.k].nom); return; }
@@ -1158,7 +1290,7 @@ document.addEventListener('change', function (e) {
     ui.sel = cc.id; commit(); return;
   }
 });
-window.addEventListener('hashchange', function () { ui.modal = ''; render(); window.scrollTo(0, 0); });
+window.addEventListener('hashchange', function () { if (!ui.keepModal) ui.modal = ''; ui.keepModal = false; ui.bell = false; render(); window.scrollTo(0, 0); });
 
 load(); render();
 })();
