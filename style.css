@@ -341,3 +341,7 @@ table.sheet tr:hover td{background:#f7fafc}table.sheet th.click:hover{background
 .hchips{display:flex;flex-wrap:wrap;gap:5px;padding:8px 10px;border-top:1px solid #eef1f4;max-height:92px;overflow:auto}
 .hchips button{border:1px solid #dde4ea;background:#fff;border-radius:14px;padding:4px 9px;font:inherit;font-size:12px;cursor:pointer}.hchips button:hover{background:#eef6fc}
 .hin{display:flex;gap:6px;padding:10px;border-top:1px solid #eef1f4}.hin input{flex:1;border:1px solid #d6dde4;border-radius:8px;padding:8px;font:inherit}
+.bulk{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:#1f2a36;color:#fff;border-radius:10px;padding:8px 12px;margin-bottom:10px;position:sticky;top:0;z-index:5}
+.bulk small{opacity:.75}.bulk .inp{color:#222}
+table.sheet tr.selr td{background:#eef6fc}
+table.sheet input[type=checkbox]{width:17px;height:17px;cursor:pointer}

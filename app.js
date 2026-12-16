@@ -711,29 +711,70 @@ function billRows() {
   var R = [];
   S.courses.filter(function (c) { return c.bill; }).forEach(function (c) {
     var iss = billIssues(c), f = c.bill === 'bloquee' ? 'bloq' : c.bill === 'a_controler' ? 'ctrl' : c.bill === 'prete' ? 'fact' : 'done';
-    R.push({ f: f, ico: f === 'bloq' ? '🚧' : f === 'ctrl' ? '🔎' : f === 'fact' ? '🧾' : '✅', type: 'Course', ref: c.id, cli: c.cli, date: c.date, lib: c.from + ' → ' + c.to + ' · ' + drvNom(c), ht: c.price == null ? null : c.price + waitFee(c), st: pill(BILL, c.bill), info: iss.join(', ') || (c.reserve ? 'Réserve : ' + c.reserve : ''), act: f === 'ctrl' && !iss.length ? '<button class="btn s g" data-a="valider" data-id="' + c.id + '">✓ Contrôlée</button>' : f === 'fact' ? '<button class="btn s p" data-a="invprev" data-cli="' + c.cli + '">🧾 Facturer</button>' : iss.indexOf('CMR manquante') >= 0 ? '<button class="btn s" data-a="relance" data-id="' + c.id + '">📲 CMR</button>' : f !== 'done' ? '<button class="btn s" data-a="billv" data-k="cartes">Ouvrir</button>' : '' });
+    R.push({ key: 'C:' + c.id, f: f, ico: f === 'bloq' ? '🚧' : f === 'ctrl' ? '🔎' : f === 'fact' ? '🧾' : '✅', type: 'Course', ref: c.id, cli: c.cli, date: c.date, lib: c.from + ' → ' + c.to + ' · ' + drvNom(c), ht: c.price == null ? null : c.price + waitFee(c), st: pill(BILL, c.bill), info: iss.join(', ') || (c.reserve ? 'Réserve : ' + c.reserve : ''), act: f === 'ctrl' && !iss.length ? '<button class="btn s g" data-a="valider" data-id="' + c.id + '">✓ Contrôlée</button>' : f === 'fact' ? '<button class="btn s p" data-a="invprev" data-cli="' + c.cli + '">🧾 Facturer</button>' : iss.indexOf('CMR manquante') >= 0 ? '<button class="btn s" data-a="relance" data-id="' + c.id + '">📲 CMR</button>' : f !== 'done' ? '<button class="btn s" data-a="billv" data-k="cartes">Ouvrir</button>' : '' });
   });
   S.invoices.forEach(function (i) {
     var lt = lateOf(i), nr = nextRelance(i), f = i.st === 'payee' ? 'regl' : lt > 0 ? 'rel' : 'regl';
-    R.push({ f: f, ico: i.st === 'payee' ? '💰' : lt > 0 ? '📨' : '⏳', type: 'Facture', ref: i.n, cli: i.cli, date: frDate(i.date), lib: 'Échéance ' + frDate(addDays(i.date, 30)), ht: i.ht, st: i.st === 'payee' ? '<span class="pill st-vert">Payée</span>' : lt > 0 ? '<span class="pill st-bord">En retard de ' + lt + ' j</span>' : '<span class="pill st-or">À échoir</span>', info: i.relances.map(function (r) { return r.t + ' le ' + r.at; }).join(', '), act: (nr ? '<button class="btn s p" data-a="relprev" data-n="' + i.n + '" data-t="' + nr + '">📨 ' + nr + '</button> ' : '') + (i.st !== 'payee' ? '<button class="btn s" data-a="paid" data-n="' + i.n + '">Pointer</button>' : '') });
+    R.push({ key: 'F:' + i.n, f: f, ico: i.st === 'payee' ? '💰' : lt > 0 ? '📨' : '⏳', type: 'Facture', ref: i.n, cli: i.cli, date: frDate(i.date), lib: 'Échéance ' + frDate(addDays(i.date, 30)), ht: i.ht, st: i.st === 'payee' ? '<span class="pill st-vert">Payée</span>' : lt > 0 ? '<span class="pill st-bord">En retard de ' + lt + ' j</span>' : '<span class="pill st-or">À échoir</span>', info: i.relances.map(function (r) { return r.t + ' le ' + r.at; }).join(', '), act: (nr ? '<button class="btn s p" data-a="relprev" data-n="' + i.n + '" data-t="' + nr + '">📨 ' + nr + '</button> ' : '') + (i.st !== 'payee' ? '<button class="btn s" data-a="paid" data-n="' + i.n + '">Pointer</button>' : '') });
   });
   return R;
 }
 var BF = [['all', '📋', 'Tout'], ['ctrl', '🔎', 'À contrôler'], ['bloq', '🚧', 'Bloquées'], ['fact', '🧾', 'À facturer'], ['regl', '💰', 'Règlements'], ['rel', '📨', 'Relances']];
+function SEL() { return ui.bsel || (ui.bsel = {}); }
+var STEPS = [['a_controler', '🔎 À contrôler'], ['bloquee', '🚧 Bloquée'], ['prete', '🧾 Prête à facturer'], ['facturer', '📄 Facturer (une facture par client)'], ['payee', '💰 Règlement reçu (pointer)'], ['relance', '📨 Envoyer la relance'], ['emise', '↩️ Annuler le pointage']];
+function bulkBar(L) {
+  var keys = Object.keys(SEL()).filter(function (k) { return SEL()[k]; }); ui.bvis = L.map(function (r) { return r.key; });
+  if (!keys.length) return '<p class="muted" style="margin:0 0 8px;font-size:13px">☑️ Cochez des lignes (ou la case du titre pour tout prendre) pour les changer d’étape en une fois.</p>';
+  var nc = keys.filter(function (k) { return k[0] === 'C'; }).length, nf = keys.length - nc;
+  return '<div class="bulk"><b>' + keys.length + ' sélectionnée' + (keys.length > 1 ? 's' : '') + '</b><small>' + (nc ? nc + ' course' + (nc > 1 ? 's' : '') : '') + (nc && nf ? ' · ' : '') + (nf ? nf + ' facture' + (nf > 1 ? 's' : '') : '') + '</small>' +
+    '<button class="btn s" data-a="bstep" data-d="-1">← Étape précédente</button><button class="btn s p" data-a="bstep" data-d="1">Étape suivante →</button>' +
+    '<select id="bto" class="inp"><option value="">Choisir l’étape…</option>' + STEPS.map(function (x) { return '<option value="' + x[0] + '">' + x[1] + '</option>'; }).join('') + '</select><button class="btn s" data-a="bapply">Appliquer</button><span class="sp"></span><button class="btn s" data-a="bclear">✕ Désélectionner</button></div>';
+}
+function bulkMove(target, dir) {
+  var keys = Object.keys(SEL()).filter(function (k) { return SEL()[k]; }), done = 0, skip = [], toInv = {};
+  keys.forEach(function (key) {
+    var id = key.slice(2);
+    if (key[0] === 'C') {
+      var c = byId(id); if (!c) return;
+      var t = target || (dir > 0 ? { a_controler: 'prete', bloquee: 'prete', prete: 'facturer' }[c.bill] : { prete: 'a_controler', bloquee: 'a_controler', facturee: 'prete' }[c.bill]);
+      if (!t || ['payee', 'relance', 'emise'].indexOf(t) >= 0) { skip.push(c.id + ' (étape non applicable à une course)'); return; }
+      if ((t === 'prete' || t === 'facturer') && billIssues(c).length) { skip.push(c.id + ' : ' + billIssues(c).join(', ')); return; }
+      if (t === 'facturer') { if (c.bill === 'facturee') { skip.push(c.id + ' déjà facturée'); return; } (toInv[c.cli] = toInv[c.cli] || []).push(c); return; }
+      if (c.bill === 'facturee' && c.inv) { var iv = invByN(c.inv); if (iv) { iv.ht -= c.price + waitFee(c); if (iv.ht <= 0) S.invoices = S.invoices.filter(function (x) { return x !== iv; }); } c.inv = null; }
+      c.bill = t; done++;
+    } else {
+      var i = invByN(id); if (!i) return;
+      var t2 = target || (dir > 0 ? (i.st === 'payee' ? null : 'payee') : (i.st === 'payee' ? 'emise' : null));
+      if (t2 === 'payee') { i.st = 'payee'; done++; }
+      else if (t2 === 'emise') { i.st = 'emise'; done++; }
+      else if (t2 === 'relance') { var nr = nextRelance(i); if (nr) { i.relances.push({ t: nr, at: '15/12' }); done++; } else skip.push(i.n + ' : pas de relance due'); }
+      else skip.push(i.n + ' (étape non applicable à une facture)');
+    }
+  });
+  Object.keys(toInv).forEach(function (cli) {
+    var L = toInv[cli], n = '2026-' + (S.nextInv++), ht = L.reduce(function (s, c) { return s + c.price + waitFee(c); }, 0);
+    L.forEach(function (c) { c.bill = 'facturee'; c.inv = n; }); S.invoices.push({ n: n, cli: cli, date: '2026-12-31', ht: ht, st: 'emise', relances: [] }); done += L.length;
+  });
+  ui.bsel = {};
+  var nInv = Object.keys(toInv).length;
+  commit(done + ' ligne' + (done > 1 ? 's' : '') + ' mise' + (done > 1 ? 's' : '') + ' à jour' + (nInv ? ' · ' + nInv + ' facture' + (nInv > 1 ? 's' : '') + ' créée' + (nInv > 1 ? 's' : '') : '') + (skip.length ? ' · ' + skip.length + ' ignorée' + (skip.length > 1 ? 's' : '') : ''), { who: 'Zoé', txt: 'Changement d’étape groupé : ' + done + ' ligne(s).' + (skip.length ? ' Non modifiées : ' + skip.join(' ; ') + '.' : '') });
+  if (skip.length) toast('Non modifiées : ' + skip.slice(0, 3).join(' ; ') + (skip.length > 3 ? '…' : ''), true);
+}
 function exBilling() {
   var F = ui.billf || 'all', V = ui.billv || 'liste', R = billRows();
   var inF = function (r, f) { return f === 'all' ? r.f !== 'done' : f === 'ctrl' ? (r.f === 'ctrl' || r.f === 'bloq') : f === 'regl' ? (r.f === 'regl' || r.f === 'rel') : r.f === f; };
   var h = '<div class="bfil">' + BF.map(function (b) { var n = R.filter(function (r) { return inF(r, b[0]); }).length; return '<button class="bf' + (F === b[0] ? ' on' : '') + '" data-a="billf" data-k="' + b[0] + '">' + b[1] + ' ' + b[2] + ' <span>' + n + '</span></button>'; }).join('') +
     '<span class="sp"></span><div class="seg"><button class="' + (V === 'liste' ? 'on' : '') + '" data-a="billv" data-k="liste">☰ Liste</button><button class="' + (V === 'cartes' ? 'on' : '') + '" data-a="billv" data-k="cartes">▦ Cartes</button></div></div>';
   if (V === 'cartes') return h + exBillingCards(F);
+  ui.bvis = null;
   var L = R.filter(function (r) { return inF(r, F) && (!ui.bcli || r.cli === ui.bcli) && (!ui.bq || (r.ref + ' ' + r.lib + ' ' + cliNom(r.cli) + ' ' + r.info).toLowerCase().indexOf(ui.bq.toLowerCase()) >= 0); });
   var sk = (ui.bsort || '').replace('-', ''), sd = (ui.bsort || '')[0] === '-' ? -1 : 1;
   if (sk) L.sort(function (a, b) { var x = sk === 'cli' ? cliNom(a.cli) : a[sk], y = sk === 'cli' ? cliNom(b.cli) : b[sk]; return (x > y ? 1 : x < y ? -1 : 0) * sd; });
   var th = function (k, lab) { return '<th class="click" data-a="bsort" data-k="' + k + '">' + lab + (sk === k ? (sd > 0 ? ' ▲' : ' ▼') : ' <span class="muted">↕</span>') + '</th>'; };
   var tot = L.reduce(function (a, r) { return a + (r.ht || 0); }, 0);
   h += '<div class="card"><div class="row" style="margin-bottom:10px">🔍 <input class="inp" data-f="bq" placeholder="Rechercher (n°, client, lieu, chauffeur)" value="' + esc(ui.bq || '') + '" style="width:280px"> 🏢 <select class="inp" data-f="bcli"><option value="">Tous les clients</option>' + Object.keys(CLIENTS).map(function (k) { return '<option value="' + k + '"' + (ui.bcli === k ? ' selected' : '') + '>' + CLIENTS[k].nom + '</option>'; }).join('') + '</select><span class="sp"></span><b>' + L.length + ' ligne' + (L.length > 1 ? 's' : '') + ' · ' + eur(tot) + ' HT</b></div>' +
-    '<div class="tscroll"><table class="sheet"><tr><th></th>' + th('type', 'Type') + th('ref', 'N°') + th('cli', 'Client') + th('date', 'Date') + '<th>Détail</th>' + th('ht', 'Montant HT') + '<th>Statut</th><th>À savoir</th><th></th></tr>' +
-    (L.length ? L.map(function (r) { return '<tr><td>' + r.ico + '</td><td>' + r.type + '</td><td><b>' + esc(r.ref) + '</b></td><td>' + cliNom(r.cli) + '</td><td>' + esc(r.date) + '</td><td><small>' + esc(r.lib) + '</small></td><td style="text-align:right;font-weight:700">' + (r.ht == null ? '<span style="color:var(--bord)">prix manquant</span>' : eur(r.ht)) + '</td><td>' + r.st + '</td><td><small>' + esc(r.info || '') + '</small></td><td style="white-space:nowrap">' + r.act + '</td></tr>'; }).join('') : '<tr><td colspan="10" class="muted">Rien dans ce filtre.</td></tr>') +
+    bulkBar(L) + '<div class="tscroll"><table class="sheet"><tr><th><input type="checkbox" data-f="bselall" title="Tout sélectionner"' + (L.length && L.every(function (r) { return SEL()[r.key]; }) ? ' checked' : '') + '></th><th></th>' + th('type', 'Type') + th('ref', 'N°') + th('cli', 'Client') + th('date', 'Date') + '<th>Détail</th>' + th('ht', 'Montant HT') + '<th>Statut</th><th>À savoir</th><th></th></tr>' +
+    (L.length ? L.map(function (r) { return '<tr class="' + (SEL()[r.key] ? 'selr' : '') + '"><td><input type="checkbox" data-f="bsel" data-k="' + esc(r.key) + '"' + (SEL()[r.key] ? ' checked' : '') + '></td><td>' + r.ico + '</td><td>' + r.type + '</td><td><b>' + esc(r.ref) + '</b></td><td>' + cliNom(r.cli) + '</td><td>' + esc(r.date) + '</td><td><small>' + esc(r.lib) + '</small></td><td style="text-align:right;font-weight:700">' + (r.ht == null ? '<span style="color:var(--bord)">prix manquant</span>' : eur(r.ht)) + '</td><td>' + r.st + '</td><td><small>' + esc(r.info || '') + '</small></td><td style="white-space:nowrap">' + r.act + '</td></tr>'; }).join('') : '<tr><td colspan="11" class="muted">Rien dans ce filtre.</td></tr>') +
     '</table></div><p class="note" style="margin-bottom:0">Comme un tableur : cliquez sur un titre de colonne pour trier, filtrez par étape, par client ou par mot. La vue ▦ Cartes montre le détail (CMR, photos, attente) pour contrôler.</p></div>';
   return h;
 }
@@ -1399,7 +1440,10 @@ var A = {
     commit((kind === 'veh' ? x.immat : x.nom) + ' supprimé' + (n ? ' · ' + n + ' course' + (n > 1 ? 's' : '') + ' de demain à réaffecter' : ''));
   },
   fleetback: function (el) { var O = el.dataset.kind === 'veh' ? VEH : DRIVERS; O[el.dataset.k].off = false; commit('Restauré'); },
-  billf: function (el) { ui.billf = el.dataset.k; render(); },
+  billf: function (el) { ui.billf = el.dataset.k; ui.bsel = {}; render(); },
+  bstep: function (el) { bulkMove(null, Number(el.dataset.d)); },
+  bapply: function () { var v = document.getElementById('bto').value; if (!v) { toast('Choisissez l’étape'); return; } bulkMove(v, 0); },
+  bclear: function () { ui.bsel = {}; render(); },
   billv: function (el) { ui.billv = el.dataset.k; render(); },
   bsort: function (el) { ui.bsort = ui.bsort === el.dataset.k ? '-' + el.dataset.k : el.dataset.k; render(); },
   rentdet: function (el) { ui.modal = rentModal(el.dataset.k); render(); },
@@ -1565,6 +1609,8 @@ document.addEventListener('change', function (e) {
     commit(P[0] === 'wam' ? 'Message enregistré' : 'Paramètre mis à jour, calculs refaits'); return;
   }
   if (f === 'rprice') { var rq = reqById(el.dataset.id); rq.price = Math.max(0, Math.round(Number(el.value) || 0)); commit(); return; }
+  if (f === 'bsel') { SEL()[el.dataset.k] = el.checked; render(); return; }
+  if (f === 'bselall') { (ui.bvis || []).forEach(function (k) { SEL()[k] = el.checked; }); render(); return; }
   if (f === 'bcli') { ui.bcli = el.value; render(); return; }
   if (f === 'bq') { ui.bq = el.value; render(); var e2 = document.querySelector('[data-f=bq]'); if (e2) { e2.focus(); e2.setSelectionRange(e2.value.length, e2.value.length); } return; }
   if (f.indexOf('per.') === 0) { ui[f.slice(4)] = el.value; render(); return; }
