@@ -355,7 +355,7 @@ function render() {
   else if (r.space === 'client') html = clientShell(r.a, r.b || 'suivi');
   else if (r.space === 'livreur') html = '<div class="drvwrap">' + viewDriver(r.a || 'mehdi') + '</div>';
   else if (r.space === 'presentation') html = '<div class="wrap">' + viewHome() + '</div>';
-  document.getElementById('app').innerHTML = (EMBED ? '' : demoBar(r.space)) + html + tour + (ui.modal ? '<div class="modal" data-a="closemodal"><div class="box" data-stop="1">' + ui.modal + '</div></div>' : '');
+  document.getElementById('app').innerHTML = (EMBED ? '' : demoBar(r.space)) + html + tour + (ui.help ? helpPanel() : '') + (ui.modal ? '<div class="modal" data-a="closemodal"><div class="box" data-stop="1">' + ui.modal + '</div></div>' : '');
   if (r.space === 'livreur') initSigPad();
 }
 function demoBar(sp) {
@@ -374,6 +374,7 @@ function appHead(title, sub, withBell) {
   var B = bellItems(), per = PREF.persona === 'zoe' ? 'Zoé' : 'Pascal';
   return '<header class="ahead"><a href="#/exploitation/jour" class="logo"><img src="logo.svg" alt="Best Express"></a><div class="atitle">' + title + (sub ? '<small>' + sub + '</small>' : '') + '</div>' +
     (withBell ? '<div class="search">' + ic('search') + '<input placeholder="Rechercher une course, un client, une facture…"></div>' : '<span class="sp"></span>') +
+    '<button class="bell helpb" data-a="help" title="Aide : poser une question">?</button>' +
     (withBell ? '<button class="bell" data-a="bell" title="Notifications">' + ic('bell') + (B.length ? '<span class="bn">' + B.length + '</span>' : '') + '</button>' +
       '<label class="who"><span class="av">' + per[0] + '</span><select data-f="persona"><option value="pascal"' + (per === 'Pascal' ? ' selected' : '') + '>Pascal · dirigeant</option><option value="zoe"' + (per === 'Zoé' ? ' selected' : '') + '>Zoé · exploitation</option></select></label>' : '') +
     '</header>' + (ui.bell && withBell ? '<div class="bellbox">' + (B.length ? B.map(function (x) { return '<div class="bi"><span>' + x[0] + '</span><div><b>' + esc(x[1]) + '</b><br><small>' + esc(x[2]) + '</small></div><button class="btn s" data-a="' + x[3] + '" ' + (x[3] === 'go' ? 'data-h="' + x[4] + '"' : 'data-id="' + x[4] + '"') + '>Voir</button></div>'; }).join('') : '<p class="muted">Rien en attente 👍</p>') + '</div>' : '');
@@ -807,6 +808,45 @@ function priceStep(r, big) {
   return '<div class="pstep' + (big ? ' big' : '') + '"><button class="pa" data-a="price" data-id="' + r.id + '" data-d="-5" title="Baisser de 5 €">▼</button><label><small>Prix proposé HT</small><span><input type="number" step="5" min="0" inputmode="numeric" value="' + r.price + '" data-f="rprice" data-id="' + r.id + '"> €</span></label><button class="pa" data-a="price" data-id="' + r.id + '" data-d="5" title="Augmenter de 5 €">▲</button></div>';
 }
 
+/* Aide : questions-réponses (sans IA, gratuit) */
+var FAQ = [
+  [['coller', 'whatsapp', 'message', 'collé', 'copier'], '💬 Coller un message WhatsApp', 'Cotations › cadre bleu en haut. ① Tapez le nom du client dans la barre de recherche et choisissez-le. ② Collez le message. ③ « Lire et chiffrer » : la demande est créée et le chiffrage s’ouvre à droite. La zone se vide ensuite.', '#/exploitation/demandes'],
+  [['client', 'trouver', 'recherche', 'contact', 'numéro'], '🏢 Choisir le client', 'Dans le cadre « Collez ici », tapez quelques lettres du nom, du prénom du contact ou du numéro : la liste se filtre, touchez le bon client. Un client manquant s’ajoute dans Paramètres › Grilles clients.', '#/exploitation/demandes'],
+  [['prix', 'flèche', 'augmenter', 'baisser', 'modifier le prix'], '💶 Changer le prix', 'Dans le chiffrage, ▲ et ▼ changent le prix de 5 €. Vous pouvez aussi taper le montant. « Grille » et « Conseillé » remettent le prix calculé.', '#/exploitation/demandes'],
+  [['plancher', 'marge', 'rentable', 'perte', 'coût de revient'], '🔻 Prix plancher et marge', 'Prix plancher = ce que la course coûte (gazole, chauffeur, véhicule, structure). En dessous, vous perdez de l’argent. Prix conseillé = plancher + la marge cible (20 % par défaut, réglable dans Paramètres).', '#/exploitation/parametres'],
+  [['envoyer', 'offre', 'répondre', 'devis'], '📤 Envoyer l’offre', 'Bouton « Envoyer l’offre dans la conversation WhatsApp » : le message est prêt, la conversation du client s’ouvre, Pascal appuie sur Envoyer.', '#/exploitation/demandes'],
+  [['accusé', 'absence', 'réception', 'automatique'], '🤖 Accusé de réception', 'C’est le message d’absence de WhatsApp Business réglé sur « Toujours » : il part tout seul à chaque client qui écrit. Son texte se modifie dans Paramètres › Messages WhatsApp.', '#/exploitation/parametres'],
+  [['historique', 'conversation', 'ancien'], '📜 Historique', 'L’outil garde seulement le dernier échange avec chaque client. L’historique complet reste dans WhatsApp sur le téléphone de Pascal.', '#/exploitation/demandes'],
+  [['planning', 'glisser', 'déplacer', 'créneau', 'livreur', 'affecter'], '🗓️ Planning', 'Glissez une course vers un autre livreur ou une autre heure. « ＋ Créer un créneau » ou un double-clic sur une ligne vide crée une course.', '#/exploitation/planning'],
+  [['facture', 'facturation', 'contrôler', 'bloquée', 'tableur', 'liste'], '🧾 Facturation', 'Vue ☰ Liste (comme un tableur : filtres, recherche, tri par colonne) ou ▦ Cartes (détail CMR, photos, attente). Une course passe en facture seulement si prix, CMR et client sont là.', '#/exploitation/facturation'],
+  [['relance', 'retard', 'règlement', 'payé', 'impayé', 'pointer'], '📨 Règlements et relances', 'Facturation › filtre Règlements ou Relances. « Pointer » marque une facture payée. Les relances partent à J+30 et J+45 si l’option est cochée.', '#/exploitation/facturation'],
+  [['cmr', 'scan', 'archive'], '📎 CMR', 'Le livreur scanne la CMR tamponnée sur place, Zoé facture sans attendre le papier. Toutes les CMR sont classées par client et par mois dans Archives CMR.', '#/exploitation/archives'],
+  [['camion', 'véhicule', 'chauffeur', 'parc', 'ajouter un', 'supprimer', 'contrôle technique'], '🚚 Parc', 'Parc et échéances : ＋ pour ajouter un véhicule ou un chauffeur, ✏️ pour modifier, 🗑 pour supprimer (restaurable). Les alertes CT, chrono, visite médicale arrivent 30 jours avant.', '#/exploitation/parc'],
+  [['paramètre', 'grille', 'gazole', 'leasing', 'structure', 'coût'], '⚙️ Paramètres', 'Chaque bloc a ＋ Ajouter, ⧉ Dupliquer (sur le modèle de la ligne) et 🗑 Supprimer. Les prix plancher se recalculent tout de suite.', '#/exploitation/parametres'],
+  [['rentabilité', 'période', 'chiffre', 'ca '], '📈 Rentabilité', 'Choisissez la période en haut. Cliquez sur un client ou un indicateur pour voir ses courses : date, trajet, km, prix, coût, marge.', '#/exploitation/tableau'],
+  [['indicateur', 'accueil', 'kpi'], '📊 Indicateurs', 'Accueil : cliquez un indicateur pour le détail, ✕ pour le retirer, « ＋ Ajouter un indicateur » pour en choisir un autre.', '#/exploitation/jour'],
+  [['zoé', 'zoe', 'seule', 'délégation', 'remplacer'], '🤝 Zoé seule', 'Zoé peut envoyer un devis sans Pascal si la marge est au moins de 15 % et le prix au plus 800 € (réglable dans Paramètres › Prix et marge). Sinon l’outil demande l’accord de Pascal.', '#/exploitation/parametres'],
+  [['mail', 'email', 'pdf', 'ordre'], '📧 Mails et PDF', 'Les mails des clients connus arrivent dans Cotations avec leur PDF. Un expéditeur inconnu va dans « À classer » : Zoé le rattache une fois.', '#/exploitation/demandes']
+];
+function helpFind(q) {
+  q = q.toLowerCase(); var best = null, sc = 0;
+  FAQ.forEach(function (f) { var n = f[0].filter(function (w) { return q.indexOf(w) >= 0; }).length + (q.indexOf(f[1].toLowerCase().replace(/^[^a-zà-ü]+/, '')) >= 0 ? 2 : 0); if (n > sc) { sc = n; best = f; } });
+  return best;
+}
+function helpAsk(q) {
+  q = (q || '').trim(); if (!q) return;
+  var f = FAQ.filter(function (x) { return x[1] === q; })[0] || helpFind(q);
+  ui.helpLog.push(['u', q.replace(/^[^\wÀ-ü]+\s*/, '')]);
+  ui.helpLog.push(f ? ['b', '<b>' + f[1] + '</b><br>' + esc(f[2]) + ' <a href="' + f[3] + '">Y aller ›</a>'] : ['b', 'Je n’ai pas trouvé. Essayez avec un mot simple (prix, facture, planning, client, CMR…) ou touchez un sujet ci-dessous. Sinon, appelez Ahmed.']);
+  render(); var i = document.getElementById('help-q'); if (i) i.focus(); var l = document.querySelector('.hlog'); if (l) l.scrollTop = l.scrollHeight;
+}
+function helpPanel() {
+  return '<div class="helpp"><div class="hh"><b>❓ Aide Best Express</b><span class="sp"></span><button data-a="help" title="Fermer">✕</button></div><div class="hlog">' +
+    ui.helpLog.map(function (m) { return '<div class="hm ' + m[0] + '">' + (m[0] === 'u' ? esc(m[1]) : m[1]) + '</div>'; }).join('') + '</div>' +
+    '<div class="hchips">' + FAQ.slice(0, 9).map(function (f) { return '<button data-a="helpask" data-q="' + esc(f[1]) + '">' + f[1] + '</button>'; }).join('') + '</div>' +
+    '<div class="hin"><input id="help-q" placeholder="Posez votre question…"><button class="btn p s" data-a="helpask">Envoyer</button></div></div>';
+}
+
 /* Tableau de bord (rapports simplifiés) */
 var MONTH = { sf: [31, 10850, 6020], tn: [26, 7300, 3880], cv: [18, 6180, 2690], am: [22, 4620, 4200], na: [15, 3750, 2580], ec: [11, 2530, 1210], rl: [9, 3510, 1350], pm: [21, 8930, 3790] };
 var HIST = null;
@@ -961,9 +1001,20 @@ function parseWa(t, cliSel) {
 var WA_EX = ['Bonjour Pascal, demain 14h 4 palettes de Elbeuf vers Évreux, c’est possible ? Julie', 'Salut, vendredi matin 6 palettes du Havre à Paris Gennevilliers, tu me fais un prix ? Karim', 'Bonjour, urgent : 12 colis à récupérer à Rouen pour Caen cet après-midi. Merci, Claire', 'Pascal, jeudi 7h, 3 palettes produits frais Rouen → Lille, en frigo stp. Hugo'];
 function waPasteCard() {
   return '<div class="card wapaste" style="margin-bottom:10px"><h3>📋 Collez ici le message WhatsApp du client</h3><p class="muted" style="margin-top:0">① Dans WhatsApp, appui long sur le message › Copier. ② Collez-le ci-dessous. ③ « Lire et chiffrer » : une demande est créée dans la liste, avec le chiffrage à droite. La zone se vide ensuite, prête pour le message suivant. Seul le dernier échange de chaque client est gardé (pas d’images stockées) : l’historique complet reste dans WhatsApp.</p>' +
-    '<label>🤖 Client proposé par l’IA (nom du contact, signature, adresses habituelles), Pascal confirme<br><select id="wa-cli"><option value="auto">🤖 Détection automatique</option>' + Object.keys(CLIENTS).filter(function (k) { return !CLIENTS[k].archived; }).map(function (k) { return '<option value="' + k + '">' + CLIENTS[k].contact + ' · ' + CLIENTS[k].nom + '</option>'; }).join('') + '</select></label>' +
-    '<textarea id="wa-txt" rows="3" placeholder="Collez le message ici…" style="width:100%;margin-top:8px;font:inherit;padding:8px;border:2px dashed var(--ciel);border-radius:8px"></textarea>' +
-    '<div class="row" style="margin-top:8px"><button class="btn p s" data-a="wapaste">🤖 Lire et chiffrer</button><button class="btn s" data-a="waex">Mettre un exemple</button><small class="muted">l’IA remplit départ, arrivée, quand, marchandise</small></div></div>';
+    '<div class="clisearch"><label>🏢 ① Choisissez le client</label><div id="wa-pick">' + pickChip() + '</div><div class="search" style="margin-top:6px">' + ic('search') + '<input id="wa-q" autocomplete="off" placeholder="Tapez un nom, une société ou un numéro…"></div><div id="wa-res" class="clires">' + cliResults('') + '</div></div>' +
+    '<label style="display:block;margin-top:10px">💬 ② Collez son message</label><textarea id="wa-txt" rows="3" placeholder="Collez le message ici…" style="width:100%;margin-top:8px;font:inherit;padding:8px;border:2px dashed var(--ciel);border-radius:8px"></textarea>' +
+    '<div class="row" style="margin-top:8px"><button class="btn p s" data-a="wapaste">⚡ ③ Lire et chiffrer</button><button class="btn s" data-a="waex">Mettre un exemple</button><small class="muted">départ, arrivée, jour et marchandise sont lus dans le texte, Pascal corrige si besoin</small></div></div>';
+}
+function cliList() { return Object.keys(CLIENTS).filter(function (k) { return !CLIENTS[k].archived; }); }
+function cliResults(q) {
+  q = (q || '').toLowerCase().trim(); if (!q) return '';
+  var L = cliList().filter(function (k) { var c = CLIENTS[k]; return (c.nom + ' ' + c.contact + ' ' + (TEL[k] || '').replace(/\s/g, '')).toLowerCase().indexOf(q.replace(/\s/g, q.match(/^\d/) ? '' : ' ')) >= 0; }).slice(0, 6);
+  return L.length ? L.map(function (k) { var c = CLIENTS[k]; return '<button class="cr" data-a="pickcli" data-k="' + k + '"><b>' + esc(c.nom) + '</b><small>👤 ' + esc(c.contact) + ' · 📱 ' + (TEL[k] || '') + '</small></button>'; }).join('') : '<div class="muted" style="padding:6px">Aucun client trouvé. Ajoutez-le dans Paramètres › Grilles clients.</div>';
+}
+function pickChip() { var k = ui.waCli; return k && CLIENTS[k] ? '<span class="pick">✅ ' + esc(CLIENTS[k].nom) + ' · ' + esc(CLIENTS[k].contact) + ' <button data-a="unpick" title="Changer">✕</button></span>' : '<span class="muted">Aucun client choisi</span>'; }
+document.addEventListener('keydown', function (e) { if (e.target.id === 'help-q' && e.key === 'Enter') { e.preventDefault(); helpAsk(e.target.value); } });
+document.addEventListener('input', function (e) { if (e.target.id === 'wa-q') { var r = document.getElementById('wa-res'); if (r) r.innerHTML = cliResults(e.target.value); } });
+function _noop() {
 }
 function waOfferModal(r) {
   var cl = CLIENTS[r.cli], vlab = { T1: 'Fourgon 12 m³', T2: 'Porteur 20 m³ avec hayon', FR: 'Frigorifique 20 m³' };
@@ -1378,7 +1429,11 @@ var A = {
     commit('Nouvelle demande via le formulaire : ' + cliNom(k), { who: cliNom(k), txt: 'Demande via le formulaire : 6 palettes Le Havre → Caen. Accusé de réception envoyé automatiquement.' });
     phoneNotif('📝 Nouvelle demande · ' + cliNom(k), '6 palettes Le Havre → Caen, demain matin. Touchez pour chiffrer.');
   },
-  waex: function () { var e = document.getElementById('wa-txt'); e.value = WA_EX[(ui.exi = ((ui.exi || 0) + 1)) % WA_EX.length]; e.focus(); },
+  pickcli: function (el) { ui.waCli = el.dataset.k; document.getElementById('wa-pick').innerHTML = pickChip(); document.getElementById('wa-res').innerHTML = ''; document.getElementById('wa-q').value = ''; var t = document.getElementById('wa-txt'); if (t) t.focus(); },
+  unpick: function () { ui.waCli = null; document.getElementById('wa-pick').innerHTML = pickChip(); document.getElementById('wa-q').focus(); },
+  help: function () { ui.help = !ui.help; if (ui.help && !ui.helpLog) ui.helpLog = [['b', 'Bonjour 👋 Je suis l’aide de l’outil. Posez votre question ou touchez un sujet ci-dessous.']]; render(); var i = document.getElementById('help-q'); if (i) i.focus(); },
+  helpask: function (el) { helpAsk(el.dataset.q || (document.getElementById('help-q') || {}).value || ''); },
+  waex: function () { var e = document.getElementById('wa-txt'); e.value = WA_EX[(ui.exi = ((ui.exi || 0) + 1)) % WA_EX.length]; ui.waCli = parseWa(e.value, '').cli || ui.waCli; document.getElementById('wa-pick').innerHTML = pickChip(); e.focus(); },
   reqzero: function () { ui.chiffrage = null; render(); },
   reqh: function (el) { ui.reqh = el.dataset.k; ui.chiffrage = null; render(); },
   wahist: function (el) {
@@ -1393,7 +1448,8 @@ var A = {
   wapaste: function () {
     var t = document.getElementById('wa-txt').value.trim(), ex = !t;
     if (ex) { t = WA_EX[(ui.exi = ((ui.exi || 0) + 1)) % WA_EX.length]; }
-    var sel = document.getElementById('wa-cli').value, P = parseWa(t, ex ? '' : sel === 'auto' ? '' : sel), k = P.cli || (sel !== 'auto' ? sel : Object.keys(CLIENTS)[0]);
+    if (!ex && !ui.waCli) { toast('① Choisissez d’abord le client (barre de recherche)'); var q = document.getElementById('wa-q'); if (q) q.focus(); return; }
+    var P = parseWa(t, ex ? '' : ui.waCli), k = ex ? (P.cli || cliList()[0]) : ui.waCli; ui.waCli = null;
     var r = { id: 'WA-' + Date.now().toString(36).slice(-4).toUpperCase(), cli: k, canal: 'WhatsApp', at: S.clock, ts: Date.now(), text: t, from: P.from, to: P.to, when: P.when, goods: P.goods, km: P.km, veh: P.veh, adr: P.adr, urg: P.urg, st: 'lu', express: true };
     S.requests.push(r); ui.chiffrage = r.id;
     var gone = 0;

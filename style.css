@@ -325,3 +325,19 @@ table.sheet tr:hover td{background:#f7fafc}table.sheet th.click:hover{background
 .hday{align-self:center;background:#fff;border-radius:8px;padding:2px 10px;font-size:12px;color:var(--gris);margin-top:6px}
 .hb{max-width:75%;padding:7px 10px;border-radius:10px;font-size:13px;white-space:pre-wrap;background:#fff}.hb small{display:block;color:var(--gris);font-size:11px}
 .hb.pas{align-self:flex-end;background:#d9fdd3}.hb.auto{align-self:flex-end;background:#e8f4fb;font-style:italic}
+/* v9 : recherche client, aide */
+.clisearch label{font-weight:700;font-size:14px}
+.clires{display:flex;flex-direction:column;gap:4px;margin-top:4px}
+.cr{display:flex;flex-direction:column;align-items:flex-start;text-align:left;border:1px solid #dde4ea;background:#fff;border-radius:8px;padding:7px 10px;font:inherit;cursor:pointer}
+.cr:hover{background:#eef6fc;border-color:var(--ciel)}.cr small{color:var(--gris);font-size:12px}
+.pick{display:inline-flex;align-items:center;gap:6px;background:#e6f6ea;border:1px solid #b9e2c3;border-radius:20px;padding:5px 6px 5px 12px;font-weight:700;font-size:14px;margin-top:4px}
+.pick button{border:0;background:#fff;border-radius:50%;width:22px;height:22px;cursor:pointer}
+.helpb{font-weight:800;font-size:18px;color:var(--bord)}
+.helpp{position:fixed;right:18px;bottom:18px;width:370px;max-width:calc(100vw - 24px);height:540px;max-height:80vh;background:#fff;border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.25);display:flex;flex-direction:column;z-index:60;overflow:hidden}
+.helpp .hh{display:flex;align-items:center;padding:12px 14px;background:var(--bord);color:#fff}.helpp .hh button{border:0;background:transparent;color:#fff;font-size:16px;cursor:pointer}
+.hlog{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:8px;background:#f6f8fa}
+.hm{max-width:85%;padding:8px 11px;border-radius:12px;font-size:13px;line-height:1.45;background:#fff;border:1px solid #e4e9ee}
+.hm.u{align-self:flex-end;background:#1f2a36;color:#fff;border:0}.hm a{color:var(--ciel-f,#1E6FA3);font-weight:700}
+.hchips{display:flex;flex-wrap:wrap;gap:5px;padding:8px 10px;border-top:1px solid #eef1f4;max-height:92px;overflow:auto}
+.hchips button{border:1px solid #dde4ea;background:#fff;border-radius:14px;padding:4px 9px;font:inherit;font-size:12px;cursor:pointer}.hchips button:hover{background:#eef6fc}
+.hin{display:flex;gap:6px;padding:10px;border-top:1px solid #eef1f4}.hin input{flex:1;border:1px solid #d6dde4;border-radius:8px;padding:8px;font:inherit}
