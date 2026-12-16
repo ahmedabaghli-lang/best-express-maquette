@@ -526,9 +526,10 @@ function exRequests() {
   h += '<div class="card"><h3>🔁 Courses régulières</h3><p class="muted" style="margin-top:0">Une course déjà faite se refait en un geste pour demain : mêmes adresses, même prix.</p><table>' +
     S.models.map(function (m) { return '<tr><td><b>' + esc(m.label) + '</b><br><small>' + cliNom(m.cli) + ' · ' + m.freq + ' · ' + eur(m.price) + ' HT</small></td><td style="text-align:right"><button class="btn s" data-a="redo" data-id="' + m.id + '">Refaire pour demain</button></td></tr>'; }).join('') + '</table></div>';
   h += '</div><div>';
-  var r = S.requests.filter(function (x) { return x.id === ui.chiffrage; })[0] || list.filter(function (x) { return x.st !== 'pdf'; })[0];
+  var r = S.requests.filter(function (x) { return x.id === ui.chiffrage; })[0];
   if (r && r.st === 'pdf') h += aiPanel(r);
   else if (r) h += quotePanel(r);
+  else h += '<div class="card qempty"><div style="font-size:42px">📋</div><h3>Aucun chiffrage ouvert</h3><p class="muted">Collez un message WhatsApp à gauche puis « Lire et chiffrer » : le chiffrage apparaît ici avec le prix plancher, la marge et le message de réponse.<br>Pas de message sous la main ? Appuyez directement sur « Lire et chiffrer » : un exemple fictif est utilisé.</p><p class="muted">Ou cliquez sur « Chiffrage express » d’une demande de la liste.</p></div>';
   h += '</div></div>';
   return h;
 }
@@ -555,7 +556,7 @@ function quotePanel(r) {
   return '<div class="card"><div class="row"><h3 style="margin:0">' + (r.express ? '⚡ Chiffrage express · ' : 'Chiffrage · ') + cliNom(r.cli) + '</h3><span class="sp"></span><span class="pill ' + verdict[1] + '" style="font-size:14px">' + verdict[0] + '</span></div>' +
     '<div class="grid g3" style="margin:12px 0;gap:10px">' +
     '<label>Véhicule<br><select data-f="req.veh" data-id="' + r.id + '">' + ['T1', 'T2', 'FR'].map(function (v) { return '<option value="' + v + '"' + (r.veh === v ? ' selected' : '') + '>' + vlab[v] + '</option>'; }).join('') + '</select></label>' +
-    '<label>Km facturés (aller + retour dépôt)<br><select data-f="req.km" data-id="' + r.id + '">' + [60, 110, 123, 190, 270, 300, 460].map(function (v) { return '<option' + (v === r.km ? ' selected' : '') + '>' + v + '</option>'; }).join('') + '</select></label>' +
+    '<label>Km facturés (aller + retour dépôt)<br><input class="inp" type="number" step="5" min="10" data-f="req.km" data-id="' + r.id + '" value="' + r.km + '" style="width:100px"> km <small class="muted">' + esc(r.from) + ' → ' + esc(r.to) + '</small></label>' +
     '<label>Options<br><label><input type="checkbox" data-f="req.adr" data-id="' + r.id + '"' + (r.adr ? ' checked' : '') + '> ADR</label> <label><input type="checkbox" data-f="req.urg" data-id="' + r.id + '"' + (r.urg ? ' checked' : '') + '> Urgence</label></label></div>' +
     '<div class="grid g2" style="gap:12px"><div><b>Coût de revient</b><table><tr><td>⛽ Gazole, AdBlue, pneus, entretien</td><td style="text-align:right">' + eur(k.route) + '</td></tr><tr><td>👤 Chauffeur (' + hh(k.hours) + ')</td><td style="text-align:right">' + eur(k.drv) + '</td></tr><tr><td>🚚 Véhicule (leasing, assurance, géoloc, taxes)</td><td style="text-align:right">' + eur(k.fixe) + '</td></tr>' + (r.adr ? '<tr><td>☢️ Surcoût ADR</td><td style="text-align:right">' + eur(k.adr) + '</td></tr>' : '') + '<tr><td>🏢 Structure (part par course)</td><td style="text-align:right">' + eur(k.struct) + '</td></tr><tr><th>Total</th><th style="text-align:right">' + eur(k.total) + '</th></tr></table></div>' +
     '<div><b>Grille du client</b><table><tr><td>' + num(cl.ekm, 2) + ' €/km × ' + r.km + ' km (min. ' + cl.mini + ' €)</td><td style="text-align:right">' + eur(g.base) + '</td></tr><tr><td>⛽ Surcharge gazole ' + (cl.gaz ? '(+' + num(gazPct(), 1) + ' %)' : '(non activée)') + '</td><td style="text-align:right">' + eur(g.gaz) + '</td></tr>' + (r.adr ? '<tr><td>☢️ Supplément ADR</td><td style="text-align:right">' + eur(g.adr) + '</td></tr>' : '') + (r.urg ? '<tr><td>⚡ Urgence</td><td style="text-align:right">' + eur(g.urg) + '</td></tr>' : '') + '<tr><th>Prix grille</th><th style="text-align:right">' + eur(g.total) + '</th></tr></table></div></div>' +
@@ -938,11 +939,31 @@ function waMessagesCard() {
   return '<div class="card" style="margin-top:14px"><h3>💬 Messages WhatsApp Business de Pascal</h3><p class="muted" style="margin-top:0">Gratuit, dans l’appli WhatsApp Business, sur le numéro actuel de Pascal. Aucune API, aucun risque de blocage.</p><div class="grid g2">' +
     L.map(function (l) { return '<div><b>' + l[1] + '</b><div class="msg" style="margin:6px 0">' + esc(WA_TXT[l[0]]) + '</div><small class="muted">' + l[2] + '</small></div>'; }).join('') + '</div></div>';
 }
+var GEO = { 'grand-quevilly': [49.41, 1.04], 'rouen': [49.44, 1.10], 'le havre': [49.49, 0.11], 'havre': [49.49, 0.11], 'évreux': [49.02, 1.15], 'evreux': [49.02, 1.15], 'caen': [49.18, -0.37], 'elbeuf': [49.29, 1.01], 'dieppe': [49.92, 1.08], 'lisieux': [49.15, 0.23], 'vernon': [49.09, 1.49], 'beauvais': [49.43, 2.08], 'rennes': [48.11, -1.68], 'roissy': [49.00, 2.55], 'alençon': [48.43, 0.09], 'alencon': [48.43, 0.09], 'paris': [48.86, 2.35], 'lille': [50.63, 3.06], 'amiens': [49.89, 2.30], 'le mans': [48.00, 0.20], 'orléans': [47.90, 1.90], 'orleans': [47.90, 1.90], 'nantes': [47.22, -1.55], 'louviers': [49.22, 1.17], 'yvetot': [49.62, 0.75], 'fécamp': [49.76, 0.37], 'gonfreville': [49.50, 0.24], 'cherbourg': [49.64, -1.62], 'chartres': [48.45, 1.49], 'tours': [47.39, 0.69], 'reims': [49.26, 4.03], 'bernay': [49.09, 0.60], 'barentin': [49.55, 0.95], 'le trait': [49.48, 0.82], 'gennevilliers': [48.93, 2.29], 'rungis': [48.75, 2.35] };
+function geoKm(a, b) { var A = GEO[a], B = GEO[b], R = 6371, dl = (B[0] - A[0]) * Math.PI / 180, dg = (B[1] - A[1]) * Math.PI / 180, x = Math.sin(dl / 2) * Math.sin(dl / 2) + Math.cos(A[0] * Math.PI / 180) * Math.cos(B[0] * Math.PI / 180) * Math.sin(dg / 2) * Math.sin(dg / 2); return 2 * R * Math.asin(Math.sqrt(x)) * 1.25; }
+function cap(t) { return t.replace(/(^|[\s-])([a-zéè])/g, function (m, a, b) { return a + b.toUpperCase(); }); }
+function parseWa(t, cliSel) {
+  var low = t.toLowerCase(), found = [];
+  Object.keys(GEO).forEach(function (c) { var i = low.indexOf(c); if (i >= 0 && c !== 'havre' && !found.some(function (f) { return f.c.indexOf(c) >= 0 || c.indexOf(f.c) >= 0 && f.i === i; })) found.push({ c: c, i: i }); });
+  if (low.indexOf('le havre') < 0 && low.indexOf('havre') >= 0) found.push({ c: 'le havre', i: low.indexOf('havre') });
+  found = found.filter(function (f) { return f.c !== 'grand-quevilly' || found.length < 2; }).sort(function (a, b) { return a.i - b.i; });
+  var A = found[0] ? found[0].c : 'rouen', B = found[1] ? found[1].c : (A === 'rouen' ? 'évreux' : 'rouen');
+  var km = Math.round(geoKm('grand-quevilly', A) + geoKm(A, B) + geoKm(B, 'grand-quevilly'));
+  var q = low.match(/(\d+)\s*(palettes?|pal\b|colis|caisses?|cartons?|kg|tonnes?)/), goods = q ? q[1] + ' ' + (q[2].indexOf('pal') === 0 ? 'palettes' : q[2]) : 'Marchandise à préciser';
+  var frigo = /frigo|froid|°|température|surgel|frais\b/.test(low), adr = /adr|dangereu/.test(low), urg = /urgent|asap|au plus vite|tout de suite/.test(low);
+  var veh = frigo ? 'FR' : (/colis|carton|caisse/.test(low) && !/palette/.test(low) ? 'T1' : 'T2');
+  var jour = (low.match(/aujourd’hui|aujourd'hui|demain|lundi|mardi|mercredi|jeudi|vendredi|samedi/) || ['demain'])[0].replace('’', "'"), h = low.match(/(\d{1,2})\s*h(\d{2})?\b/), mom = low.match(/matin|après-midi|apres-midi|soir/);
+  var when = cap(jour) + (h ? ' ' + h[1] + 'h' + (h[2] || '') : mom ? ', ' + mom[0].replace('apres', 'après') : '');
+  var cli = cliSel;
+  Object.keys(CLIENTS).forEach(function (k) { var c = CLIENTS[k]; if (c.archived) return; var nom = c.nom.toLowerCase().split(' ')[0]; if (low.indexOf(c.contact.toLowerCase()) >= 0 || low.indexOf(nom) >= 0) cli = cli || k; });
+  return { from: cap(A), to: cap(B), km: km, goods: goods, veh: veh, adr: adr, urg: urg, when: when, cli: cli };
+}
+var WA_EX = ['Bonjour Pascal, demain 14h 4 palettes de Elbeuf vers Évreux, c’est possible ? Julie', 'Salut, vendredi matin 6 palettes du Havre à Paris Gennevilliers, tu me fais un prix ? Karim', 'Bonjour, urgent : 12 colis à récupérer à Rouen pour Caen cet après-midi. Merci, Claire', 'Pascal, jeudi 7h, 3 palettes produits frais Rouen → Lille, en frigo stp. Hugo'];
 function waPasteCard() {
   return '<div class="card wapaste" style="margin-bottom:10px"><h3>📋 Collez ici le message WhatsApp du client</h3><p class="muted" style="margin-top:0">① Dans WhatsApp, appui long sur le message › Copier. ② Collez-le ci-dessous. ③ « Lire et chiffrer » : une demande est créée dans la liste, avec le chiffrage à droite. La zone se vide ensuite, prête pour le message suivant. Seul le dernier échange de chaque client est gardé (pas d’images stockées) : l’historique complet reste dans WhatsApp.</p>' +
-    '<label>🤖 Client proposé par l’IA (nom du contact, signature, adresses habituelles), Pascal confirme<br><select id="wa-cli">' + Object.keys(CLIENTS).filter(function (k) { return !CLIENTS[k].archived; }).map(function (k) { return '<option value="' + k + '">' + CLIENTS[k].contact + ' · ' + CLIENTS[k].nom + '</option>'; }).join('') + '</select></label>' +
+    '<label>🤖 Client proposé par l’IA (nom du contact, signature, adresses habituelles), Pascal confirme<br><select id="wa-cli"><option value="auto">🤖 Détection automatique</option>' + Object.keys(CLIENTS).filter(function (k) { return !CLIENTS[k].archived; }).map(function (k) { return '<option value="' + k + '">' + CLIENTS[k].contact + ' · ' + CLIENTS[k].nom + '</option>'; }).join('') + '</select></label>' +
     '<textarea id="wa-txt" rows="3" placeholder="Collez le message ici…" style="width:100%;margin-top:8px;font:inherit;padding:8px;border:2px dashed var(--ciel);border-radius:8px"></textarea>' +
-    '<div class="row" style="margin-top:8px"><button class="btn p s" data-a="wapaste">🤖 Lire et chiffrer</button><button class="btn s" data-a="waex">Exemple</button><small class="muted">l’IA remplit départ, arrivée, quand, marchandise</small></div></div>';
+    '<div class="row" style="margin-top:8px"><button class="btn p s" data-a="wapaste">🤖 Lire et chiffrer</button><button class="btn s" data-a="waex">Mettre un exemple</button><small class="muted">l’IA remplit départ, arrivée, quand, marchandise</small></div></div>';
 }
 function waOfferModal(r) {
   var cl = CLIENTS[r.cli], vlab = { T1: 'Fourgon 12 m³', T2: 'Porteur 20 m³ avec hayon', FR: 'Frigorifique 20 m³' };
@@ -1357,8 +1378,9 @@ var A = {
     commit('Nouvelle demande via le formulaire : ' + cliNom(k), { who: cliNom(k), txt: 'Demande via le formulaire : 6 palettes Le Havre → Caen. Accusé de réception envoyé automatiquement.' });
     phoneNotif('📝 Nouvelle demande · ' + cliNom(k), '6 palettes Le Havre → Caen, demain matin. Touchez pour chiffrer.');
   },
-  waex: function () { var e = document.getElementById('wa-txt'); e.value = 'Bonjour Pascal, demain 14h 4 palettes de Elbeuf vers Évreux, c’est possible ?'; e.focus(); },
-  reqh: function (el) { ui.reqh = el.dataset.k; render(); },
+  waex: function () { var e = document.getElementById('wa-txt'); e.value = WA_EX[(ui.exi = ((ui.exi || 0) + 1)) % WA_EX.length]; e.focus(); },
+  reqzero: function () { ui.chiffrage = null; render(); },
+  reqh: function (el) { ui.reqh = el.dataset.k; ui.chiffrage = null; render(); },
   wahist: function (el) {
     var k = el.dataset.cli, L = S.requests.filter(function (r) { return r.cli === k; }), c = CLIENTS[k];
     var b = function (who, t, txt) { return '<div class="hb ' + who + '"><small>' + t + '</small>' + esc(txt) + '</div>'; };
@@ -1369,13 +1391,14 @@ var A = {
     render();
   },
   wapaste: function () {
-    var k = document.getElementById('wa-cli').value, t = document.getElementById('wa-txt').value.trim();
-    if (!t) { toast('Collez d’abord le message du client'); document.getElementById('wa-txt').focus(); return; }
-    var r = { id: 'WA-' + (S.requests.length + 1), cli: k, canal: 'WhatsApp', at: S.clock, ts: Date.now(), text: t, from: 'Elbeuf, ZA du Cléon', to: 'Évreux, ZI n°1', when: 'Demain 14h', goods: '4 palettes', km: 123, veh: 'T2', adr: false, urg: false, st: 'lu', express: true };
+    var t = document.getElementById('wa-txt').value.trim(), ex = !t;
+    if (ex) { t = WA_EX[(ui.exi = ((ui.exi || 0) + 1)) % WA_EX.length]; }
+    var sel = document.getElementById('wa-cli').value, P = parseWa(t, ex ? '' : sel === 'auto' ? '' : sel), k = P.cli || (sel !== 'auto' ? sel : Object.keys(CLIENTS)[0]);
+    var r = { id: 'WA-' + Date.now().toString(36).slice(-4).toUpperCase(), cli: k, canal: 'WhatsApp', at: S.clock, ts: Date.now(), text: t, from: P.from, to: P.to, when: P.when, goods: P.goods, km: P.km, veh: P.veh, adr: P.adr, urg: P.urg, st: 'lu', express: true };
     S.requests.push(r); ui.chiffrage = r.id;
     var gone = 0;
     S.requests = S.requests.filter(function (x) { if (x !== r && x.cli === k && x.canal === 'WhatsApp' && x.st !== 'nouvelle' && x.st !== 'lu') { gone++; return false; } return true; });
-    commit('Message WhatsApp lu : ' + CLIENTS[k].nom + (gone ? ' · l’échange précédent est effacé (seul le dernier est gardé)' : ''), { who: 'IA', txt: 'Message WhatsApp de ' + CLIENTS[k].contact + ' lu : 4 palettes Elbeuf → Évreux, demain 14h. Chiffrage prêt.' });
+    commit('Message WhatsApp lu : ' + CLIENTS[k].nom + (gone ? ' · l’échange précédent est effacé (seul le dernier est gardé)' : ''), { who: 'IA', txt: 'Message WhatsApp de ' + CLIENTS[k].contact + ' lu : ' + P.goods + ' ' + P.from + ' → ' + P.to + ', ' + P.when + ' (' + P.km + ' km avec retour dépôt). Chiffrage prêt.' });
   },
   waoffer: function (el) { ui.modal = waOfferModal(reqById(el.dataset.id)); render(); },
   propose: function (el) {
