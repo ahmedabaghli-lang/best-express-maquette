@@ -257,6 +257,7 @@ function num(n, d) { return n.toFixed(d).replace('.', ','); }
 function hh(h) { var H = Math.floor(h), M = Math.round((h - H) * 60); if (M === 60) { H++; M = 0; } return H + 'h' + (M < 10 ? '0' : '') + M; }
 function byId(id) { return S.courses.filter(function (c) { return c.id === id; })[0]; }
 function cliNom(k) { return k && CLIENTS[k] ? CLIENTS[k].nom : '⚠ client à rattacher'; }
+function act(o) { return Object.keys(o).filter(function (k) { return !o[k].off; }); }
 function drvNom(c) { return c.sub ? 'Sous-traitée' : (c.drv && DRIVERS[c.drv] ? DRIVERS[c.drv].nom : '—'); }
 function vehTxt(c) { return c.sub ? esc(c.sub.partner) : (c.veh && VEH[c.veh] ? VEH[c.veh].immat : '—'); }
 function days(iso) { return Math.round((new Date(iso + 'T12:00:00') - new Date(TODAY_ISO + 'T12:00:00')) / 86400000); }
@@ -510,17 +511,18 @@ function minsSince(at) { var a = at.split(':'), b = S.clock.split(':'); return M
 function exRequests() {
   var list = S.requests.slice().reverse();
   var h = pendingBar() + '<div class="alert b tip">⭐ <span>Ce que Dashdoc ne fait pas : la demande WhatsApp est lue et chiffrée, avec <b>prix plancher et marge avant d’accepter</b>. Les ordres reçus par mail ou PDF sont lus par l’IA, la course arrive pré-remplie.</span></div>';
-  h += '<div class="grid g2" style="grid-template-columns:1fr 1.35fr"><div>';
-  list.forEach(function (r) {
+  h += '<div class="grid g2" style="grid-template-columns:1fr 1.35fr"><div>' + waPasteCard();
+  var done = list.filter(function (r) { return r.st === 'acceptee' || r.st === 'refusee'; }), H = ui.reqh;
+  h += '<div class="seg" style="margin:0 0 10px"><button class="' + (H ? '' : 'on') + '" data-a="reqh" data-k="">📥 À traiter (' + (list.length - done.length) + ')</button><button class="' + (H ? 'on' : '') + '" data-a="reqh" data-k="1">📜 Historique (' + done.length + ')</button></div>';
+  list.filter(function (r) { return H ? done.indexOf(r) >= 0 : done.indexOf(r) < 0 || ui.chiffrage === r.id; }).forEach(function (r) {
     var stp = { nouvelle: ['Nouvelle', 'st-bord'], pdf: ['PDF à lire', 'st-bord'], lu: ['Lu par l’IA', 'st-or'], proposee: ['Proposition envoyée', 'st-or'], acceptee: ['Course créée', 'st-vert'], refusee: ['Refusée', 'st-gris'] }[r.st];
     var icon = r.canal === 'WhatsApp' ? '💬' : r.canal.indexOf('Mail') === 0 ? '📧' : '📝';
     h += '<div class="card" style="margin-bottom:10px;' + (ui.chiffrage === r.id ? 'border:2px solid var(--bord)' : '') + '"><div class="row"><b>' + icon + ' ' + cliNom(r.cli) + '</b><span class="pill st-gris">' + r.canal + ' · ' + r.at + '</span><span class="sp"></span><span class="pill ' + stp[1] + '">' + stp[0] + '</span></div>' +
       (r.text ? '<div class="msg ' + (r.canal === 'WhatsApp' ? '' : 'mail') + '" style="margin:8px 0">' + esc(r.text) + (r.pdf ? '\n📎 ' + esc(r.pdf) : '') + '</div>' : '') +
-      (r.canal === 'WhatsApp' ? '<div class="msg" style="margin:0 0 8px 30px;background:#fff;font-size:12px">🤖 Accusé automatique parti à ' + r.at + ' : « Bonjour et merci pour votre message… formulaire en ligne, 2 minutes »</div>' : r.canal === 'Formulaire' ? '<small class="muted">🤖 Accusé de réception envoyé automatiquement au client (écran + mail)</small><br>' : '') +
+      (r.canal === 'WhatsApp' ? '<div class="msg" style="margin:0 0 8px 30px;background:#fff;font-size:12px">🤖 Accusé automatique parti à ' + r.at + ' : « Bonjour et merci pour votre message… formulaire en ligne, 2 minutes »</div><div style="margin:-2px 0 8px"><button class="btn s" data-a="wahist" data-cli="' + r.cli + '">📜 Historique avec ' + esc(CLIENTS[r.cli] ? CLIENTS[r.cli].contact : '') + '</button></div>' : r.canal === 'Formulaire' ? '<small class="muted">🤖 Accusé de réception envoyé automatiquement au client (écran + mail)</small><br>' : '') +
       (r.st !== 'pdf' ? '<div style="font-size:14px">📦 ' + esc(r.goods) + ' · 🕒 ' + esc(r.when) + '<br>⬆ ' + esc(r.from) + '<br>⬇ ' + esc(r.to) + '</div>' : '') +
       '<div class="row" style="margin-top:8px">' + (r.st === 'pdf' ? '<button class="btn s p" data-a="chiffrer" data-id="' + r.id + '">🤖 Lire l’ordre avec l’IA</button>' : '<button class="btn s p" data-a="chiffrer" data-id="' + r.id + '">' + (r.express ? '⚡ Chiffrage express' : 'Ouvrir le chiffrage') + '</button>') + (r.express && r.st === 'nouvelle' ? '<small class="muted">reçue il y a ' + minsSince(r.at) + ' min · objectif : moins de 5 min</small>' : '') + '</div></div>';
   });
-  h += waPasteCard();
   h += '<div class="card"><h3>🔁 Courses régulières</h3><p class="muted" style="margin-top:0">Une course déjà faite se refait en un geste pour demain : mêmes adresses, même prix.</p><table>' +
     S.models.map(function (m) { return '<tr><td><b>' + esc(m.label) + '</b><br><small>' + cliNom(m.cli) + ' · ' + m.freq + ' · ' + eur(m.price) + ' HT</small></td><td style="text-align:right"><button class="btn s" data-a="redo" data-id="' + m.id + '">Refaire pour demain</button></td></tr>'; }).join('') + '</table></div>';
   h += '</div><div>';
@@ -560,7 +562,7 @@ function quotePanel(r) {
     '<div class="grid g3" style="margin-top:12px;gap:10px"><div class="card kpi b" style="box-shadow:none"><div class="l">🔻 Prix plancher (marge nulle)</div><div class="v" style="font-size:20px">' + eur(k.total) + '</div></div><div class="card kpi c" style="box-shadow:none"><div class="l">📋 Prix grille du client</div><div class="v" style="font-size:20px">' + eur(g.total) + '</div></div><div class="card kpi o" style="box-shadow:none"><div class="l">🎯 Conseillé (marge ' + p.marge + ' %)</div><div class="v" style="font-size:20px">' + eur(k.conseil) + '</div></div></div>' +
     (r.clientPrice != null ? '<div class="alert ' + (r.clientPrice < k.total ? 'r' : 'g') + '">Prix imposé par l’ordre du client : <b>' + eur(r.clientPrice) + '</b>. ' + (r.clientPrice < k.total ? 'C’est ' + eur(k.total - r.clientPrice) + ' sous le prix plancher : négocier ou refuser.' : 'Au-dessus du prix plancher.') + '</div>' : '') +
     learnBlock(r) + (function () { var w = zoeCan(r, k); return '<div class="alert ' + (w.length ? 'o' : 'g') + '">' + (w.length ? '⏸️ Pascal doit valider : ' + w.join(', ') : '✅ Dans les règles : Zoé peut envoyer ce devis seule si Pascal est injoignable') + '</div>'; })() +
-    '<div class="row" style="margin-top:14px"><b style="font-size:22px">Prix proposé : ' + eur(r.price) + ' HT</b><button class="btn s" data-a="price" data-id="' + r.id + '" data-d="-10">−10 €</button><button class="btn s" data-a="price" data-id="' + r.id + '" data-d="10">+10 €</button><button class="btn s" data-a="price" data-id="' + r.id + '" data-d="grille">Grille</button><button class="btn s" data-a="price" data-id="' + r.id + '" data-d="conseil">Conseillé</button></div>' +
+    '<div class="row" style="margin-top:14px">' + priceStep(r) + '<button class="btn s" data-a="price" data-id="' + r.id + '" data-d="grille">Grille</button><button class="btn s" data-a="price" data-id="' + r.id + '" data-d="conseil">Conseillé</button></div>' +
     '<p style="margin:6px 0 12px;font-weight:700;color:' + (m < 0 ? 'var(--bord)' : 'var(--vert)') + '">Marge ' + eur(m) + ' (' + Math.round(pct) + ' %) · ' + num(r.price / r.km, 2) + ' €/km</p>' +
     '<div class="msg">Bonjour ' + cl.contact + ', voici notre proposition pour ' + esc(r.when.toLowerCase()) + ' :\n🚚 ' + vlab[r.veh] + '\n📦 ' + esc(r.goods) + ' · ' + esc(r.from) + ' → ' + esc(r.to) + '\n💶 ' + eur(r.price) + ' HT, 30 min d’attente incluses\n✅ Pour accepter en un clic : votre lien Best Express\nPascal · Best Express</div>' +
     '<div class="row" style="margin-top:12px">' + act + '</div></div>';
@@ -591,7 +593,7 @@ function planIssues() {
     if (a.drv && a.drv === b.drv) out.push({ id: b.id, lvl: 'r', txt: DRIVERS[a.drv].nom + ' a deux courses en même temps : ' + a.id + ' et ' + b.id + '.' + (a.adr && b.adr ? ' Pascal est le seul certifié ADR : décaler une course ou la refuser.' : ''), fix: (a.adr && b.adr) ? b.id : null });
     else if (a.veh && a.veh === b.veh) out.push({ id: b.id, lvl: 'r', txt: 'Le véhicule ' + VEH[a.veh].immat + ' est pris deux fois : ' + a.id + ' et ' + b.id + '.' });
   }
-  Object.keys(DRIVERS).forEach(function (d) {
+  act(DRIVERS).forEach(function (d) {
     var mine = P.filter(function (c) { return c.drv === d; });
     if (!mine.length) return;
     var s = Math.min.apply(null, mine.map(function (c) { return c.start; })), e = Math.max.apply(null, mine.map(function (c) { return c.start + c.dur; }));
@@ -611,7 +613,7 @@ function exPlanning() {
   for (var t = H0; t <= H1; t++) { scale += '<span style="left:' + ((t - H0) / (H1 - H0) * 100) + '%">' + t + 'h</span>'; grid += '<div class="grid-l" style="left:' + ((t - H0) / (H1 - H0) * 100) + '%"></div>'; }
   h += '<div class="row" style="margin-top:12px"><small class="muted">✋ Glissez une course pour changer d’heure ou de livreur · double-cliquez sur une ligne vide pour créer un créneau</small><span class="sp"></span><button class="btn s p" data-a="slotnew">＋ Créer un créneau</button></div>';
   h += '<div class="gantt" style="margin:12px 0"><div class="hrs"><div style="padding:4px 10px">Livreur</div><div class="scale">' + scale + '</div></div>' +
-    Object.keys(DRIVERS).map(function (d) {
+    act(DRIVERS).map(function (d) {
       var mine = P.filter(function (c) { return c.drv === d; });
       return '<div class="ln"><div class="who"><b>' + DRIVERS[d].nom + (DRIVERS[d].adr ? ' ☢️' : '') + '</b><small class="muted">' + (mine.length ? mine.length + ' course' + (mine.length > 1 ? 's' : '') : 'disponible') + '</small></div><div class="bar" data-drv="' + d + '" title="Glissez une course ici, ou double-cliquez pour créer un créneau">' + grid +
         mine.map(function (c) { return '<div class="blk' + (ui.sel === c.id ? ' sel' : '') + '" draggable="true" data-drag="' + c.id + '" data-a="selplan" data-id="' + c.id + '" style="left:' + ((c.start - H0) / (H1 - H0) * 100) + '%;width:' + (c.dur / (H1 - H0) * 100) + '%;background:' + (COLORS[c.cli] || '#666') + '" title="' + c.id + '">' + hh(c.start) + ' ' + c.id + '<br>' + esc(c.to.split(',')[0]) + '</div>'; }).join('') + '</div></div>';
@@ -622,8 +624,8 @@ function exPlanning() {
       var bad = issues.some(function (i) { return i.id === c.id && i.lvl === 'r'; });
       var m = (c.price || 0) - courseCost(c);
       return '<tr style="' + (ui.sel === c.id ? 'background:var(--or-l)' : '') + '"><td><b>' + hh(c.start) + '</b><br><small>fin ~' + hh(c.start + c.dur) + '</small></td><td><b>' + c.id + '</b> · ' + cliNom(c.cli) + '<br><small>' + esc(c.from) + ' → ' + esc(c.to) + '</small></td><td>' + esc(c.goods) + (c.adr ? ' <span class="pill st-bord">ADR</span>' : '') + (c.need === 'FR' ? ' <span class="pill st-ciel">❄ frigo</span>' : '') + '</td>' +
-        '<td><select data-f="plan.drv" data-id="' + c.id + '"><option value="">à choisir</option>' + Object.keys(DRIVERS).map(function (d) { return '<option value="' + d + '"' + (c.drv === d ? ' selected' : '') + '>' + DRIVERS[d].nom + (DRIVERS[d].adr ? ' (ADR)' : '') + '</option>'; }).join('') + '<option value="sub"' + (c.sub ? ' selected' : '') + '>🤝 Sous-traiter</option></select></td>' +
-        (c.sub ? '<td><small>' + esc(c.sub.partner) + '<br>coût d’achat ' + eur(c.sub.cost) + '</small></td>' : '<td><select data-f="plan.veh" data-id="' + c.id + '"><option value="">à choisir</option>' + Object.keys(VEH).map(function (v) { return '<option value="' + v + '"' + (c.veh === v ? ' selected' : '') + '>' + VEH[v].nom + ' · ' + VEH[v].immat + '</option>'; }).join('') + '</select></td>') +
+        '<td><select data-f="plan.drv" data-id="' + c.id + '"><option value="">à choisir</option>' + act(DRIVERS).map(function (d) { return '<option value="' + d + '"' + (c.drv === d ? ' selected' : '') + '>' + DRIVERS[d].nom + (DRIVERS[d].adr ? ' (ADR)' : '') + '</option>'; }).join('') + '<option value="sub"' + (c.sub ? ' selected' : '') + '>🤝 Sous-traiter</option></select></td>' +
+        (c.sub ? '<td><small>' + esc(c.sub.partner) + '<br>coût d’achat ' + eur(c.sub.cost) + '</small></td>' : '<td><select data-f="plan.veh" data-id="' + c.id + '"><option value="">à choisir</option>' + act(VEH).map(function (v) { return '<option value="' + v + '"' + (c.veh === v ? ' selected' : '') + '>' + VEH[v].nom + ' · ' + VEH[v].immat + '</option>'; }).join('') + '</select></td>') +
         '<td>★ ' + esc(c.why || '') + (c.regroup ? '<br><span class="pill st-vert">Retour chargé : −135 km à vide</span>' : '') + (bad ? '<br><span class="pill st-bord">à corriger</span>' : '') + '</td><td style="color:' + (m < 0 ? 'var(--bord)' : 'inherit') + '">' + eur(m) + '</td></tr>';
     }).join('') + '</table></div>' +
     '<p class="note">Valider envoie à chaque livreur sa mission (adresses, créneau, consignes) et à chaque client un rappel avec le nom du chauffeur, l’immatriculation et son créneau, rien d’autre. Les courses regroupées dans un même camion n’apparaissent jamais chez les autres clients.</p></div>';
@@ -632,7 +634,7 @@ function exPlanning() {
 function planMessages() {
   var P = planCourses();
   var h = '<h2>Messages envoyés à 20h10</h2><div class="grid g2"><div><h3>🚚 Missions des livreurs</h3>';
-  Object.keys(DRIVERS).forEach(function (d) {
+  act(DRIVERS).forEach(function (d) {
     var mine = P.filter(function (c) { return c.drv === d; }).sort(function (a, b) { return a.start - b.start; });
     if (!mine.length) return;
     h += '<div class="msg" style="margin-bottom:8px"><b>' + DRIVERS[d].nom + '</b>, demain mercredi 16/12 :\n' + mine.map(function (c, i) { return (i + 1) + '. ' + hh(c.start) + ' · ' + c.id + ' · ' + c.from + ' → ' + c.to + ' · ' + (VEH[c.veh] ? VEH[c.veh].immat : ''); }).join('\n') + '</div>';
@@ -656,7 +658,7 @@ function nextRelance(i) {
   if (late >= 0 && done.indexOf('J+30') < 0) return 'J+30';
   return null;
 }
-function exBilling() {
+function exBillingCards(F) {
   var C = S.courses.filter(function (c) { return c.bill; });
   var ctrl = C.filter(function (c) { return c.bill === 'a_controler' || c.bill === 'bloquee'; }).sort(function (a, b) { return (a.bill === 'bloquee' ? 0 : 1) - (b.bill === 'bloquee' ? 0 : 1); });
   var ready = C.filter(function (c) { return c.bill === 'prete'; });
@@ -666,10 +668,13 @@ function exBilling() {
     '<div class="card kpi b"><div class="v">' + C.filter(function (c) { return c.bill === 'bloquee'; }).length + '</div><div class="l">🚧 bloquées avant facture</div></div>' +
     '<div class="card kpi c"><div class="v">' + ready.length + '</div><div class="l">🧾 prêtes pour la facture de fin de mois</div></div>' +
     '<div class="card kpi g"><div class="v">' + eur(late.reduce(function (s, i) { return s + i.ht; }, 0)) + '</div><div class="l">📨 en retard de paiement (HT)</div></div></div>';
+  h = '';
   h += '<div class="alert b tip" style="margin-top:12px">ℹ️ <span>Fini la saisie après coup dans Dashdoc : chaque course livrée arrive ici avec sa CMR (e-CMR signée ou CMR papier tamponnée scannée sur place), les photos, l’heure de livraison et l’attente horodatée. Une course ne passe en facture que si <b>prix, CMR et client</b> sont là.</span></div>';
-  h += '<h3 style="margin-top:18px">1 · Contrôler</h3>';
-  if (!ctrl.length) h += '<div class="card muted">Rien à contrôler. Les prochaines courses livrées arriveront ici automatiquement.</div>';
-  h += '<div class="grid g2">' + ctrl.map(function (c) {
+  if (F === 'ctrl' || F === 'bloq') ctrl = ctrl.filter(function (c) { return F === 'bloq' ? c.bill === 'bloquee' : true; });
+  var showC = ['all', 'ctrl', 'bloq'].indexOf(F) >= 0, showF = ['all', 'fact'].indexOf(F) >= 0, showR = ['all', 'regl', 'rel'].indexOf(F) >= 0;
+  if (showC) h += '<h3 style="margin-top:18px">1 · Contrôler</h3>';
+  if (showC && !ctrl.length) h += '<div class="card muted">Rien à contrôler. Les prochaines courses livrées arriveront ici automatiquement.</div>';
+  if (showC) h += '<div class="grid g2">' + ctrl.map(function (c) {
     var fee = waitFee(c), iss = billIssues(c);
     return '<div class="card"><div class="row"><b>' + c.id + '</b> · ' + cliNom(c.cli) + '<span class="sp"></span>' + pill(BILL, c.bill) + '</div>' +
       '<div class="muted" style="font-size:13px;margin:4px 0 8px">' + c.date + ' · ' + esc(c.from) + ' → ' + esc(c.to) + ' · ' + drvNom(c) + ' · livrée à ' + (c.delivered || '—') + '</div>' +
@@ -682,22 +687,52 @@ function exBilling() {
       '<tr><th>Montant à facturer HT</th><th style="text-align:right">' + (c.price == null ? '—' : eur(c.price + fee)) + '</th></tr></table>' +
       '<div class="row" style="margin-top:10px">' + (iss.indexOf('CMR manquante') >= 0 ? '<button class="btn" data-a="relance" data-id="' + c.id + '">📲 Demander la CMR à ' + drvNom(c) + '</button>' : '') + (!iss.length ? '<button class="btn g" data-a="valider" data-id="' + c.id + '">✓ Contrôlée, prête à facturer</button>' : '') + '</div></div>';
   }).join('') + '</div>';
-  h += '<h3 style="margin-top:22px">2 · Facturer (facture groupée de fin de mois, échéance 30 jours)</h3>';
+  if (showF) h += '<h3 style="margin-top:22px">2 · Facturer (facture groupée de fin de mois, échéance 30 jours)</h3>';
   var byCli = {};
   ready.forEach(function (c) { (byCli[c.cli] = byCli[c.cli] || []).push(c); });
-  if (!ready.length) h += '<div class="card muted">Aucune course prête. Validez des courses à l’étape 1.</div>';
-  h += '<div class="grid g3">' + Object.keys(byCli).map(function (k) {
+  if (showF && !ready.length) h += '<div class="card muted">Aucune course prête. Validez des courses à l’étape 1.</div>';
+  if (showF) h += '<div class="grid g3">' + Object.keys(byCli).map(function (k) {
     var L = byCli[k], tot = L.reduce(function (s, c) { return s + c.price + waitFee(c); }, 0);
     return '<div class="card"><div class="row"><b>' + cliNom(k) + '</b><span class="sp"></span><b>' + eur(tot) + ' HT</b></div><small class="muted">' + L.map(function (c) { return c.id; }).join(', ') + '</small>' +
       '<div class="row" style="margin-top:10px"><button class="btn p s" data-a="invprev" data-cli="' + k + '">🧾 Préparer la facture (' + L.length + ' course' + (L.length > 1 ? 's' : '') + ')</button></div></div>';
   }).join('') + '</div>';
-  h += '<h3 style="margin-top:22px">3 · Règlements et relances</h3><div class="card"><div class="row"><label><input type="checkbox" data-f="autorelance"' + (S.autoRelance ? ' checked' : '') + '> 📨 Relances automatiques à J+30 (échéance) et J+45</label><span class="sp"></span><small class="muted">Les règlements sont pointés depuis le relevé bancaire : sans pointage, pas de relance.</small></div><div class="tscroll"><table><tr><th>Facture</th><th>Client</th><th>Date</th><th>Montant HT</th><th>Échéance</th><th>Statut</th><th>Relances</th><th></th></tr>' +
-    S.invoices.slice().reverse().map(function (i) {
+  if (showR) h += '<h3 style="margin-top:22px">3 · Règlements et relances</h3><div class="card"><div class="row"><label><input type="checkbox" data-f="autorelance"' + (S.autoRelance ? ' checked' : '') + '> 📨 Relances automatiques à J+30 (échéance) et J+45</label><span class="sp"></span><small class="muted">Les règlements sont pointés depuis le relevé bancaire : sans pointage, pas de relance.</small></div><div class="tscroll"><table><tr><th>Facture</th><th>Client</th><th>Date</th><th>Montant HT</th><th>Échéance</th><th>Statut</th><th>Relances</th><th></th></tr>' +
+    S.invoices.slice().reverse().filter(function (i) { return F !== 'rel' || (i.st !== 'payee' && lateOf(i) > 0); }).map(function (i) {
       var lt = lateOf(i), nr = nextRelance(i);
       return '<tr><td><b>' + i.n + '</b></td><td>' + cliNom(i.cli) + '</td><td>' + frDate(i.date) + '</td><td>' + eur(i.ht) + '</td><td>' + frDate(addDays(i.date, 30)) + '</td><td>' + (i.st === 'payee' ? '<span class="pill st-vert">Payée</span>' : lt > 0 ? '<span class="pill st-bord">En retard de ' + lt + ' j</span>' : '<span class="pill st-or">À échoir</span>') + '</td><td><small>' + (i.relances.map(function (r) { return r.t + ' le ' + r.at; }).join('<br>') || '—') + '</small></td><td>' +
         (nr ? '<button class="btn s p" data-a="relprev" data-n="' + i.n + '" data-t="' + nr + '">📨 Relance ' + nr + '</button> ' : '') + (i.st !== 'payee' ? '<button class="btn s" data-a="paid" data-n="' + i.n + '">Pointer le règlement</button>' : '') + '</td></tr>';
-    }).join('') + '</table></div></div>' +
-    '<p class="note">Numérotation continue reprise après la dernière facture Dashdoc (2026-361). Envoi par une plateforme agréée pour la facture électronique, choisie avec le comptable ; Dashdoc peut servir de relais le temps de la bascule.</p>';
+    }).join('') + '</table></div></div>';
+  h += '<p class="note">Numérotation continue reprise après la dernière facture Dashdoc (2026-361). Envoi par une plateforme agréée pour la facture électronique, choisie avec le comptable ; Dashdoc peut servir de relais le temps de la bascule.</p>';
+  return h;
+}
+function billRows() {
+  var R = [];
+  S.courses.filter(function (c) { return c.bill; }).forEach(function (c) {
+    var iss = billIssues(c), f = c.bill === 'bloquee' ? 'bloq' : c.bill === 'a_controler' ? 'ctrl' : c.bill === 'prete' ? 'fact' : 'done';
+    R.push({ f: f, ico: f === 'bloq' ? '🚧' : f === 'ctrl' ? '🔎' : f === 'fact' ? '🧾' : '✅', type: 'Course', ref: c.id, cli: c.cli, date: c.date, lib: c.from + ' → ' + c.to + ' · ' + drvNom(c), ht: c.price == null ? null : c.price + waitFee(c), st: pill(BILL, c.bill), info: iss.join(', ') || (c.reserve ? 'Réserve : ' + c.reserve : ''), act: f === 'ctrl' && !iss.length ? '<button class="btn s g" data-a="valider" data-id="' + c.id + '">✓ Contrôlée</button>' : f === 'fact' ? '<button class="btn s p" data-a="invprev" data-cli="' + c.cli + '">🧾 Facturer</button>' : iss.indexOf('CMR manquante') >= 0 ? '<button class="btn s" data-a="relance" data-id="' + c.id + '">📲 CMR</button>' : f !== 'done' ? '<button class="btn s" data-a="billv" data-k="cartes">Ouvrir</button>' : '' });
+  });
+  S.invoices.forEach(function (i) {
+    var lt = lateOf(i), nr = nextRelance(i), f = i.st === 'payee' ? 'regl' : lt > 0 ? 'rel' : 'regl';
+    R.push({ f: f, ico: i.st === 'payee' ? '💰' : lt > 0 ? '📨' : '⏳', type: 'Facture', ref: i.n, cli: i.cli, date: frDate(i.date), lib: 'Échéance ' + frDate(addDays(i.date, 30)), ht: i.ht, st: i.st === 'payee' ? '<span class="pill st-vert">Payée</span>' : lt > 0 ? '<span class="pill st-bord">En retard de ' + lt + ' j</span>' : '<span class="pill st-or">À échoir</span>', info: i.relances.map(function (r) { return r.t + ' le ' + r.at; }).join(', '), act: (nr ? '<button class="btn s p" data-a="relprev" data-n="' + i.n + '" data-t="' + nr + '">📨 ' + nr + '</button> ' : '') + (i.st !== 'payee' ? '<button class="btn s" data-a="paid" data-n="' + i.n + '">Pointer</button>' : '') });
+  });
+  return R;
+}
+var BF = [['all', '📋', 'Tout'], ['ctrl', '🔎', 'À contrôler'], ['bloq', '🚧', 'Bloquées'], ['fact', '🧾', 'À facturer'], ['regl', '💰', 'Règlements'], ['rel', '📨', 'Relances']];
+function exBilling() {
+  var F = ui.billf || 'all', V = ui.billv || 'liste', R = billRows();
+  var inF = function (r, f) { return f === 'all' ? r.f !== 'done' : f === 'ctrl' ? (r.f === 'ctrl' || r.f === 'bloq') : f === 'regl' ? (r.f === 'regl' || r.f === 'rel') : r.f === f; };
+  var h = '<div class="bfil">' + BF.map(function (b) { var n = R.filter(function (r) { return inF(r, b[0]); }).length; return '<button class="bf' + (F === b[0] ? ' on' : '') + '" data-a="billf" data-k="' + b[0] + '">' + b[1] + ' ' + b[2] + ' <span>' + n + '</span></button>'; }).join('') +
+    '<span class="sp"></span><div class="seg"><button class="' + (V === 'liste' ? 'on' : '') + '" data-a="billv" data-k="liste">☰ Liste</button><button class="' + (V === 'cartes' ? 'on' : '') + '" data-a="billv" data-k="cartes">▦ Cartes</button></div></div>';
+  if (V === 'cartes') return h + exBillingCards(F);
+  var L = R.filter(function (r) { return inF(r, F) && (!ui.bcli || r.cli === ui.bcli) && (!ui.bq || (r.ref + ' ' + r.lib + ' ' + cliNom(r.cli) + ' ' + r.info).toLowerCase().indexOf(ui.bq.toLowerCase()) >= 0); });
+  var sk = (ui.bsort || '').replace('-', ''), sd = (ui.bsort || '')[0] === '-' ? -1 : 1;
+  if (sk) L.sort(function (a, b) { var x = sk === 'cli' ? cliNom(a.cli) : a[sk], y = sk === 'cli' ? cliNom(b.cli) : b[sk]; return (x > y ? 1 : x < y ? -1 : 0) * sd; });
+  var th = function (k, lab) { return '<th class="click" data-a="bsort" data-k="' + k + '">' + lab + (sk === k ? (sd > 0 ? ' ▲' : ' ▼') : ' <span class="muted">↕</span>') + '</th>'; };
+  var tot = L.reduce(function (a, r) { return a + (r.ht || 0); }, 0);
+  h += '<div class="card"><div class="row" style="margin-bottom:10px">🔍 <input class="inp" data-f="bq" placeholder="Rechercher (n°, client, lieu, chauffeur)" value="' + esc(ui.bq || '') + '" style="width:280px"> 🏢 <select class="inp" data-f="bcli"><option value="">Tous les clients</option>' + Object.keys(CLIENTS).map(function (k) { return '<option value="' + k + '"' + (ui.bcli === k ? ' selected' : '') + '>' + CLIENTS[k].nom + '</option>'; }).join('') + '</select><span class="sp"></span><b>' + L.length + ' ligne' + (L.length > 1 ? 's' : '') + ' · ' + eur(tot) + ' HT</b></div>' +
+    '<div class="tscroll"><table class="sheet"><tr><th></th>' + th('type', 'Type') + th('ref', 'N°') + th('cli', 'Client') + th('date', 'Date') + '<th>Détail</th>' + th('ht', 'Montant HT') + '<th>Statut</th><th>À savoir</th><th></th></tr>' +
+    (L.length ? L.map(function (r) { return '<tr><td>' + r.ico + '</td><td>' + r.type + '</td><td><b>' + esc(r.ref) + '</b></td><td>' + cliNom(r.cli) + '</td><td>' + esc(r.date) + '</td><td><small>' + esc(r.lib) + '</small></td><td style="text-align:right;font-weight:700">' + (r.ht == null ? '<span style="color:var(--bord)">prix manquant</span>' : eur(r.ht)) + '</td><td>' + r.st + '</td><td><small>' + esc(r.info || '') + '</small></td><td style="white-space:nowrap">' + r.act + '</td></tr>'; }).join('') : '<tr><td colspan="10" class="muted">Rien dans ce filtre.</td></tr>') +
+    '</table></div><p class="note" style="margin-bottom:0">Comme un tableur : cliquez sur un titre de colonne pour trier, filtrez par étape, par client ou par mot. La vue ▦ Cartes montre le détail (CMR, photos, attente) pour contrôler.</p></div>';
   return h;
 }
 function invoiceHtml(cli, L, n) {
@@ -723,12 +758,12 @@ function invoiceHtml(cli, L, n) {
 /* Parc et échéances */
 function parcAlerts() {
   var out = [];
-  Object.keys(VEH).forEach(function (k) {
+  act(VEH).forEach(function (k) {
     var v = VEH[k];
     if (v.ct) { var d = days(v.ct); if (d < 30) out.push({ lvl: d < 0 ? 'r' : 'o', what: 'Contrôle technique', who: v.immat + ' · ' + v.nom, d: d, date: v.ct, kind: 'veh', k: k, f: 'ct', n: 365 }); }
     if (v.chrono) { var d2 = days(v.chrono); if (d2 < 30) out.push({ lvl: d2 < 0 ? 'r' : 'o', what: 'Chronotachygraphe (étalonnage)', who: v.immat + ' · ' + v.nom, d: d2, date: v.chrono, kind: 'veh', k: k, f: 'chrono', n: 730 }); }
   });
-  Object.keys(DRIVERS).forEach(function (k) {
+  act(DRIVERS).forEach(function (k) {
     var x = DRIVERS[k];
     [['vm', 'Visite médicale', 1825], ['carte', 'Carte conducteur', 1825], ['adrExp', 'Certificat ADR', 1825]].forEach(function (f) {
       if (!x[f[0]]) return; var d = days(x[f[0]]); if (d < 30) out.push({ lvl: d < 0 ? 'r' : 'o', what: f[1], who: x.nom, d: d, date: x[f[0]], kind: 'drv', k: k, f: f[0], n: f[2] });
@@ -743,12 +778,32 @@ function exParc() {
     return '<div class="alert ' + a.lvl + '">' + (a.lvl === 'r' ? '⛔' : '⏰') + ' <span class="sp"><b>' + a.what + '</b> · ' + esc(a.who) + ' · ' + (a.d < 0 ? 'dépassé depuis ' + (-a.d) + ' j (' + frDate(a.date) + ')' : 'dans ' + a.d + ' j (' + frDate(a.date) + ')') + '</span><button class="btn s" data-a="parcdone" data-kind="' + a.kind + '" data-k="' + a.k + '" data-f="' + a.f + '" data-n="' + a.n + '">Fait, enregistrer</button></div>';
   }).join('') : '<div class="alert g">✅ Aucune échéance proche.</div>') +
     '<p class="note">Rappel automatique à Zoé et Pascal 30 jours puis 7 jours avant chaque échéance. Un véhicule au contrôle technique dépassé est bloqué dans le planning.</p>';
-  h += '<div class="grid g2" style="margin-top:14px"><div class="card"><h3>🚚 Véhicules</h3><div class="tscroll"><table><tr><th>Véhicule</th><th>Contrôle technique</th><th>Chronotachygraphe</th></tr>' +
-    Object.keys(VEH).map(function (k) { var v = VEH[k]; return '<tr><td><b>' + v.immat + '</b><br><small>' + v.nom + '</small></td><td>' + datePill(v.ct) + '</td><td>' + (v.chrono ? datePill(v.chrono) : '<small class="muted">non concerné (moins de 3,5 t)</small>') + '</td></tr>'; }).join('') + '</table></div></div>' +
-    '<div class="card"><h3>👤 Chauffeurs</h3><div class="tscroll"><table><tr><th>Chauffeur</th><th>Visite médicale</th><th>Carte conducteur</th></tr>' +
-    Object.keys(DRIVERS).map(function (k) { var x = DRIVERS[k]; return '<tr><td><b>' + x.nom + '</b>' + (x.adr ? '<br><small>ADR jusqu’au ' + frDate(x.adrExp) + '</small>' : '') + '</td><td>' + datePill(x.vm) + '</td><td>' + datePill(x.carte) + '</td></tr>'; }).join('') + '</table></div></div></div>' +
+  h += '<div class="grid g2" style="margin-top:14px"><div class="card"><div class="row"><h3 style="margin:0">🚚 Véhicules <small class="muted">(' + act(VEH).length + ')</small></h3><span class="sp"></span><button class="btn s addb" data-a="fleetnew" data-kind="veh">＋ Ajouter un véhicule</button></div><div class="tscroll"><table><tr><th>Véhicule</th><th>Contrôle technique</th><th>Chronotachygraphe</th><th></th></tr>' +
+    act(VEH).map(function (k) { var v = VEH[k]; return '<tr><td><b>' + (v.frigo ? '❄️ ' : v.type === 'T1' ? '🚐 ' : '🚚 ') + esc(v.immat) + '</b>' + (v.adr ? ' ☢️' : '') + '<br><small>' + esc(v.nom) + '</small></td><td>' + datePill(v.ct) + '</td><td>' + (v.chrono ? datePill(v.chrono) : '<small class="muted">non concerné (moins de 3,5 t)</small>') + '</td><td class="rbtn"><button class="ib" title="Modifier" data-a="fleetnew" data-kind="veh" data-k="' + k + '">✏️</button><button class="ib del" title="Supprimer" data-a="fleetdel" data-kind="veh" data-k="' + k + '">🗑</button></td></tr>'; }).join('') + '</table></div>' + fleetOff('veh') + '</div>' +
+    '<div class="card"><div class="row"><h3 style="margin:0">👤 Chauffeurs <small class="muted">(' + act(DRIVERS).length + ')</small></h3><span class="sp"></span><button class="btn s addb" data-a="fleetnew" data-kind="drv">＋ Ajouter un chauffeur</button></div><div class="tscroll"><table><tr><th>Chauffeur</th><th>Visite médicale</th><th>Carte conducteur</th><th></th></tr>' +
+    act(DRIVERS).map(function (k) { var x = DRIVERS[k]; return '<tr><td><b>👤 ' + esc(x.nom) + '</b>' + (x.adr ? ' ☢️<br><small>ADR jusqu’au ' + frDate(x.adrExp) + '</small>' : '') + '</td><td>' + datePill(x.vm) + '</td><td>' + datePill(x.carte) + '</td><td class="rbtn"><button class="ib" title="Modifier" data-a="fleetnew" data-kind="drv" data-k="' + k + '">✏️</button><button class="ib del" title="Supprimer" data-a="fleetdel" data-kind="drv" data-k="' + k + '">🗑</button></td></tr>'; }).join('') + '</table></div>' + fleetOff('drv') + '</div></div>' +
     '<p class="note">Lot suivant : kilométrage et entretien remontés par les boîtiers OBD des camions (fournisseur à identifier).</p>';
   return h;
+}
+
+function fleetOff(kind) {
+  var O = kind === 'veh' ? VEH : DRIVERS, L = Object.keys(O).filter(function (k) { return O[k].off; });
+  return L.length ? '<p class="muted" style="margin-bottom:0">🗄️ Supprimés (historique des courses conservé) : ' + L.map(function (k) { return esc(kind === 'veh' ? O[k].immat : O[k].nom) + ' <button class="btn s" data-a="fleetback" data-kind="' + kind + '" data-k="' + k + '">Restaurer</button>'; }).join(' ') + '</p>' : '';
+}
+function fleetModal(kind, k) {
+  var O = kind === 'veh' ? VEH : DRIVERS, x = k ? O[k] : null;
+  var fi = function (id, lab, val, type) { return '<label>' + lab + '<input id="fl-' + id + '" type="' + (type || 'text') + '" value="' + esc(val == null ? '' : val) + '"></label>'; };
+  var body = kind === 'veh'
+    ? fi('immat', '🔢 Immatriculation', x ? x.immat : 'AA-000-AA') + '<label>🚚 Type<select id="fl-type">' + [['T1', 'Fourgon 12 m³'], ['T2', 'Porteur 20 m³ hayon'], ['FR', 'Frigorifique 20 m³']].map(function (t) { return '<option value="' + t[0] + '"' + (x && x.type === t[0] ? ' selected' : '') + '>' + t[1] + '</option>'; }).join('') + '</select></label>' +
+      fi('nom', '🏷️ Nom affiché', x ? x.nom : 'Porteur 20 m³ hayon') + '<label>☢️ Équipé ADR<select id="fl-adr"><option value="">non</option><option value="1"' + (x && x.adr ? ' selected' : '') + '>oui</option></select></label>' +
+      fi('ct', '🔧 Contrôle technique', x ? x.ct : '2027-06-30', 'date') + fi('chrono', '⏱️ Chronotachygraphe (vide si moins de 3,5 t)', x ? x.chrono : '', 'date')
+    : fi('nom', '👤 Nom', x ? x.nom : 'Nouveau chauffeur') + '<label>☢️ Certifié ADR<select id="fl-adr"><option value="">non</option><option value="1"' + (x && x.adr ? ' selected' : '') + '>oui</option></select></label>' +
+      fi('vm', '🩺 Visite médicale', x ? x.vm : '2027-09-30', 'date') + fi('carte', '💳 Carte conducteur', x ? x.carte : '2028-01-31', 'date') + fi('adrExp', '☢️ Fin du certificat ADR', x ? x.adrExp : '', 'date');
+  ui.modal = '<h3>' + (k ? '✏️ Modifier ' : '＋ Ajouter ') + (kind === 'veh' ? 'un véhicule' : 'un chauffeur') + '</h3><div class="grid g2 slotf">' + body + '</div><div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn" data-a="closemodal">Annuler</button><button class="btn p" data-a="fleetsave" data-kind="' + kind + '" data-k="' + (k || '') + '">Enregistrer</button></div>';
+  render();
+}
+function priceStep(r, big) {
+  return '<div class="pstep' + (big ? ' big' : '') + '"><button class="pa" data-a="price" data-id="' + r.id + '" data-d="-5" title="Baisser de 5 €">▼</button><label><small>Prix proposé HT</small><span><input type="number" step="5" min="0" inputmode="numeric" value="' + r.price + '" data-f="rprice" data-id="' + r.id + '"> €</span></label><button class="pa" data-a="price" data-id="' + r.id + '" data-d="5" title="Augmenter de 5 €">▲</button></div>';
 }
 
 /* Tableau de bord (rapports simplifiés) */
@@ -884,10 +939,10 @@ function waMessagesCard() {
     L.map(function (l) { return '<div><b>' + l[1] + '</b><div class="msg" style="margin:6px 0">' + esc(WA_TXT[l[0]]) + '</div><small class="muted">' + l[2] + '</small></div>'; }).join('') + '</div></div>';
 }
 function waPasteCard() {
-  return '<div class="card" style="margin-bottom:10px"><h3>📋 Coller un message WhatsApp</h3><p class="muted" style="margin-top:0">Pascal copie le message du client dans WhatsApp (ou le partage via le raccourci iPhone) et le colle ici. Le client est reconnu par son numéro.</p>' +
+  return '<div class="card wapaste" style="margin-bottom:10px"><h3>📋 Collez ici le message WhatsApp du client</h3><p class="muted" style="margin-top:0">① Dans WhatsApp, appui long sur le message › Copier. ② Collez-le ci-dessous. ③ « Lire et chiffrer » : une demande est créée dans la liste, avec le chiffrage à droite. La zone se vide ensuite, prête pour le message suivant. Rien n’est perdu : chaque message reste dans sa demande et dans l’historique du client.</p>' +
     '<label>Numéro de l’expéditeur<br><select id="wa-cli">' + Object.keys(CLIENTS).map(function (k) { return '<option value="' + k + '">' + TEL[k] + ' · ' + CLIENTS[k].contact + ' (' + CLIENTS[k].nom + ')</option>'; }).join('') + '</select></label>' +
-    '<textarea id="wa-txt" rows="3" style="width:100%;margin-top:8px;font:inherit;padding:8px;border:1px solid var(--ligne);border-radius:8px">Bonjour Pascal, demain 14h 4 palettes de Elbeuf vers Évreux, c’est possible ?</textarea>' +
-    '<div class="row" style="margin-top:8px"><button class="btn p s" data-a="wapaste">🤖 Lire et chiffrer</button><small class="muted">l’IA remplit départ, arrivée, quand, marchandise</small></div></div>';
+    '<textarea id="wa-txt" rows="3" placeholder="Collez le message ici…" style="width:100%;margin-top:8px;font:inherit;padding:8px;border:2px dashed var(--ciel);border-radius:8px"></textarea>' +
+    '<div class="row" style="margin-top:8px"><button class="btn p s" data-a="wapaste">🤖 Lire et chiffrer</button><button class="btn s" data-a="waex">Exemple</button><small class="muted">l’IA remplit départ, arrivée, quand, marchandise</small></div></div>';
 }
 function waOfferModal(r) {
   var cl = CLIENTS[r.cli], vlab = { T1: 'Fourgon 12 m³', T2: 'Porteur 20 m³ avec hayon', FR: 'Frigorifique 20 m³' };
@@ -925,7 +980,7 @@ function mobileQuote(r) {
   return back + '<div class="mq"><div class="row"><b style="font-size:17px">' + cliNom(r.cli) + '</b><span class="sp"></span>' + (isPending(r) ? '<span class="pill chrono ' + chronoCls(r) + '" data-ts="' + r.ts + '">⏱️ ' + chronoTxt(Date.now() - r.ts) + '</span>' : '') + '</div>' +
     (r.text ? '<div class="bub">' + esc(r.text) + '<small>' + r.at + '</small></div>' : '') +
     '<div class="mfacts"><div>⬆ ' + esc(r.from) + '</div><div>⬇ ' + esc(r.to) + '</div><div>🕒 ' + esc(r.when) + ' · 📦 ' + esc(r.goods) + '</div><div>🚚 <select data-f="req.veh" data-id="' + r.id + '">' + ['T1', 'T2', 'FR'].map(function (v) { return '<option value="' + v + '"' + (r.veh === v ? ' selected' : '') + '>' + vlab[v] + '</option>'; }).join('') + '</select> · ' + r.km + ' km</div></div>' +
-    '<div class="mprice"><button data-a="price" data-id="' + r.id + '" data-d="-10">−</button><div><small>Prix proposé HT</small><b>' + eur(r.price) + '</b></div><button data-a="price" data-id="' + r.id + '" data-d="10">+</button></div>' +
+    priceStep(r, true) +
     '<div class="chips"><span class="' + (m < 0 ? 'bad' : pct < p.marge ? 'mid' : 'ok') + '">Marge ' + eur(m) + ' · ' + pct + ' %</span><span>Plancher ' + eur(k.total) + '</span><span>Grille ' + eur(g.total) + '</span></div>' +
     (rt !== 1 ? '<div class="mlearn">🧠 Pascal corrige ce client de ' + (rt > 1 ? '+' : '') + num((rt - 1) * 100, 1) + ' % en moyenne. ' + (r.price !== learnedPrice(r) ? '<button class="btn s" data-a="price" data-id="' + r.id + '" data-d="appris">Prix appris : ' + eur(learnedPrice(r)) + '</button>' : 'Prix appris appliqué.') + '</div>' : '') +
     '<div class="mrule ' + (w.length ? 'o' : 'g') + '">' + (w.length ? '⏸️ Pascal valide : ' + w.join(', ') : '✅ Zoé peut l’envoyer seule si besoin') + '</div>' +
@@ -969,7 +1024,7 @@ function paramDel(kind, i) {
   var lab = arr[i].lab; arr.splice(Number(i), 1); commit('Supprimé : ' + lab + ' · calculs refaits');
 }
 function slotModal(drv, hr) {
-  var o = function (obj, lab, sel) { return Object.keys(obj).map(function (k) { return '<option value="' + k + '"' + (k === sel ? ' selected' : '') + '>' + lab(k) + '</option>'; }).join(''); };
+  var o = function (obj, lab, sel) { return Object.keys(obj).map(function (k) { return obj[k].off ? '' : '<option value="' + k + '"' + (k === sel ? ' selected' : '') + '>' + lab(k) + '</option>'; }).join(''); };
   var hs = ''; for (var t = 5; t <= 19; t += 0.5) hs += '<option value="' + t + '"' + (t === Number(hr) ? ' selected' : '') + '>' + hh(t) + '</option>';
   ui.modal = '<h3>＋ Créer un créneau · mercredi 16 décembre</h3><div class="grid g2 slotf">' +
     '<label>🏢 Client<select id="sl-cli">' + o(CLIENTS, function (k) { return CLIENTS[k].nom; }) + '</select></label><label>📦 Marchandise<input id="sl-goods" value="4 palettes"></label>' +
@@ -1099,7 +1154,7 @@ function set(ids, st) { ids.forEach(function (id) { byId(id).st = st; }); }
 function curCourseForDriver() { return S.tourStep <= 5 ? byId('SF-5522') : byId('TN-0413'); }
 function viewDriver(d) {
   var h = '';
-  if (!EMBED) h += '<div class="row" style="margin-bottom:10px"><b>Livreur :</b>' + Object.keys(DRIVERS).map(function (k) { return '<a class="btn s' + (k === d ? ' p' : '') + '" href="#/livreur/' + k + '">' + DRIVERS[k].nom + '</a>'; }).join('') + '</div>';
+  if (!EMBED) h += '<div class="row" style="margin-bottom:10px"><b>Livreur :</b>' + act(DRIVERS).map(function (k) { return '<a class="btn s' + (k === d ? ' p' : '') + '" href="#/livreur/' + k + '">' + DRIVERS[k].nom + '</a>'; }).join('') + '</div>';
   h += '<div class="phone"><div class="ph-top"><div class="row"><b>🚚 Best Express</b><span class="sp"></span><small>' + S.clock + '</small></div><div style="font-size:13px;opacity:.9">' + (DRIVERS[d] ? DRIVERS[d].nom : '') + ' · mardi 15/12</div></div><div class="ph-body">';
   if (d !== 'mehdi') {
     var mine = S.courses.filter(function (c) { return c.drv === d && c.date === TODAY; });
@@ -1183,13 +1238,13 @@ function invByN(n) { return S.invoices.filter(function (x) { return x.n === n; }
 function newPlanCourse(o) {
   var dur = Math.max(1.5, Math.round((o.km / 65 + 1) * 4) / 4), P = planCourses(), best = null;
   [15, 13, 9, 7].forEach(function (st) {
-    Object.keys(DRIVERS).forEach(function (d) {
+    act(DRIVERS).forEach(function (d) {
       if (d === 'pascal') return;
       var mine = P.filter(function (c) { return c.drv === d; });
       if (mine.some(function (c) { return c.start < st + dur && c.start + c.dur > st; })) return;
       var s0 = Math.min.apply(null, mine.map(function (c) { return c.start; }).concat([st])), e0 = Math.max.apply(null, mine.map(function (c) { return c.start + c.dur; }).concat([st + dur]));
       if (e0 - s0 > 10) return;
-      var v = Object.keys(VEH).filter(function (k) { return VEH[k].type === (o.need || 'T2') && (!VEH[k].adr || o.adr) && !P.some(function (c) { return c.veh === k && c.start < st + dur && c.start + c.dur > st; }); })[0];
+      var v = act(VEH).filter(function (k) { return VEH[k].type === (o.need || 'T2') && (!VEH[k].adr || o.adr) && !P.some(function (c) { return c.veh === k && c.start < st + dur && c.start + c.dur > st; }); })[0];
       if (v && (!best || e0 - s0 < best.amp)) best = { d: d, v: v, st: st, amp: e0 - s0 };
     });
   });
@@ -1259,6 +1314,22 @@ var A = {
   kpidel: function (el) { S.kpis = S.kpis.filter(function (k) { return k !== el.dataset.k; }); commit('Indicateur retiré'); },
   kpiaddm: function () { var L = Object.keys(KPI).filter(function (k) { return S.kpis.indexOf(k) < 0; }); ui.modal = '<h3>＋ Ajouter un indicateur à l’accueil</h3>' + (L.length ? L.map(function (k) { return '<div class="bi"><span style="font-size:20px">' + KPI[k][0] + '</span><div><b>' + KPI[k][1] + '</b><br><small>Aujourd’hui : ' + KPI[k][3]() + '</small></div><button class="btn s p" data-a="kpiadd" data-k="' + k + '">Ajouter</button></div>'; }).join('') : '<p class="muted">Tous les indicateurs sont déjà affichés.</p>') + '<div class="row" style="margin-top:10px"><span class="sp"></span><button class="btn" data-a="closemodal">Fermer</button></div>'; render(); },
   kpiadd: function (el) { S.kpis.push(el.dataset.k); ui.modal = ''; commit('Indicateur ajouté à l’accueil'); },
+  fleetnew: function (el) { fleetModal(el.dataset.kind, el.dataset.k); },
+  fleetsave: function (el) {
+    var kind = el.dataset.kind, O = kind === 'veh' ? VEH : DRIVERS, k = el.dataset.k || (kind === 'veh' ? 'v' : 'd') + Date.now().toString(36).slice(-5), x = O[k] || {}, g = function (id) { var e = document.getElementById('fl-' + id); return e ? e.value : ''; };
+    if (kind === 'veh') { x.immat = g('immat').toUpperCase(); x.type = g('type'); x.nom = g('nom'); x.frigo = x.type === 'FR'; x.adr = !!g('adr'); x.ct = g('ct'); x.chrono = g('chrono') || null; }
+    else { x.nom = g('nom'); x.adr = !!g('adr'); x.vm = g('vm'); x.carte = g('carte'); x.adrExp = g('adrExp') || null; }
+    O[k] = x; ui.modal = ''; commit((el.dataset.k ? 'Modifié : ' : 'Ajouté : ') + (kind === 'veh' ? x.immat : x.nom) + (el.dataset.k ? '' : ' · disponible dans le planning'));
+  },
+  fleetdel: function (el) {
+    var kind = el.dataset.kind, O = kind === 'veh' ? VEH : DRIVERS, x = O[el.dataset.k], n = 0; x.off = true;
+    S.courses.forEach(function (c) { if (c.plan && c.date === TOMORROW && c[kind] === el.dataset.k) { c[kind] = null; n++; } });
+    commit((kind === 'veh' ? x.immat : x.nom) + ' supprimé' + (n ? ' · ' + n + ' course' + (n > 1 ? 's' : '') + ' de demain à réaffecter' : ''));
+  },
+  fleetback: function (el) { var O = el.dataset.kind === 'veh' ? VEH : DRIVERS; O[el.dataset.k].off = false; commit('Restauré'); },
+  billf: function (el) { ui.billf = el.dataset.k; render(); },
+  billv: function (el) { ui.billv = el.dataset.k; render(); },
+  bsort: function (el) { ui.bsort = ui.bsort === el.dataset.k ? '-' + el.dataset.k : el.dataset.k; render(); },
   rentdet: function (el) { ui.modal = rentModal(el.dataset.k); render(); },
   per: function (el) { var r = el.dataset.r.split('-'); ui.p0 = '2026-12-' + (r[0] < 10 ? '0' : '') + r[0]; ui.p1 = '2026-12-' + (r[1] < 10 ? '0' : '') + r[1]; render(); },
   padd: function (el) { paramAdd(el.dataset.kind, null); },
@@ -1286,8 +1357,20 @@ var A = {
     commit('Nouvelle demande via le formulaire : ' + cliNom(k), { who: cliNom(k), txt: 'Demande via le formulaire : 6 palettes Le Havre → Caen. Accusé de réception envoyé automatiquement.' });
     phoneNotif('📝 Nouvelle demande · ' + cliNom(k), '6 palettes Le Havre → Caen, demain matin. Touchez pour chiffrer.');
   },
+  waex: function () { var e = document.getElementById('wa-txt'); e.value = 'Bonjour Pascal, demain 14h 4 palettes de Elbeuf vers Évreux, c’est possible ?'; e.focus(); },
+  reqh: function (el) { ui.reqh = el.dataset.k; render(); },
+  wahist: function (el) {
+    var k = el.dataset.cli, L = S.requests.filter(function (r) { return r.cli === k; }), c = CLIENTS[k];
+    var b = function (who, t, txt) { return '<div class="hb ' + who + '"><small>' + t + '</small>' + esc(txt) + '</div>'; };
+    ui.modal = '<h3>📜 Historique WhatsApp · ' + esc(c.contact) + ' (' + esc(c.nom) + ')</h3><p class="muted" style="margin-top:0">' + TEL[k] + ' · ' + L.length + ' demande' + (L.length > 1 ? 's' : '') + '. L’outil garde seulement les messages collés par Pascal et ses réponses, pas toute la conversation WhatsApp.</p><div class="hist">' +
+      L.map(function (r) { return '<div class="hday">' + r.id + ' · ' + esc(r.when || '') + '</div>' + (r.text ? b('cli', r.at + ' · ' + c.contact, r.text) : '') + (r.canal === 'WhatsApp' ? b('auto', r.at + ' · accusé automatique', 'Bonjour et merci pour votre message… formulaire en ligne, 2 minutes') : '') +
+        (r.st === 'proposee' || r.st === 'acceptee' ? b('pas', 'Pascal · offre', eur(r.price) + ' HT · ' + (r.goods || '') + ' · ' + (r.from || '') + ' → ' + (r.to || '')) : '') + (r.st === 'acceptee' ? b('cli', c.contact, '✅ Offre acceptée, course créée') : r.st === 'refusee' ? b('cli', c.contact, '❌ Refusée') : ''); }).join('') +
+      '</div><div class="row" style="margin-top:10px"><span class="sp"></span><button class="btn" data-a="closemodal">Fermer</button></div>';
+    render();
+  },
   wapaste: function () {
-    var k = document.getElementById('wa-cli').value, t = document.getElementById('wa-txt').value;
+    var k = document.getElementById('wa-cli').value, t = document.getElementById('wa-txt').value.trim();
+    if (!t) { toast('Collez d’abord le message du client'); document.getElementById('wa-txt').focus(); return; }
     var r = { id: 'WA-' + (S.requests.length + 1), cli: k, canal: 'WhatsApp', at: S.clock, ts: Date.now(), text: t, from: 'Elbeuf, ZA du Cléon', to: 'Évreux, ZI n°1', when: 'Demain 14h', goods: '4 palettes', km: 123, veh: 'T2', adr: false, urg: false, st: 'lu', express: true };
     S.requests.push(r); ui.chiffrage = r.id;
     commit('Message WhatsApp lu : client reconnu (' + TEL[k] + ')', { who: 'IA', txt: 'Message WhatsApp de ' + CLIENTS[k].contact + ' lu : 4 palettes Elbeuf → Évreux, demain 14h. Chiffrage prêt.' });
@@ -1400,6 +1483,9 @@ document.addEventListener('change', function (e) {
     o2[P[2]] = val; if (P[0] === 'vline' && P[2] === 'kind') o2.unit = { km: '€/km', l100: 'L/100 km', mois: '€/mois' }[val];
     commit(P[0] === 'wam' ? 'Message enregistré' : 'Paramètre mis à jour, calculs refaits'); return;
   }
+  if (f === 'rprice') { var rq = reqById(el.dataset.id); rq.price = Math.max(0, Math.round(Number(el.value) || 0)); commit(); return; }
+  if (f === 'bcli') { ui.bcli = el.value; render(); return; }
+  if (f === 'bq') { ui.bq = el.value; render(); var e2 = document.querySelector('[data-f=bq]'); if (e2) { e2.focus(); e2.setSelectionRange(e2.value.length, e2.value.length); } return; }
   if (f.indexOf('per.') === 0) { ui[f.slice(4)] = el.value; render(); return; }
   if (f === 'space') { go({ exploitation: '#/exploitation/jour', client: '#/client/' + (route().space === 'client' && route().a ? route().a : 'na') + '/suivi', livreur: '#/livreur/mehdi', demo: '#/demo' }[el.value]); return; }
   if (f === 'view') { PREF.view = el.value; savePref(); render(); return; }

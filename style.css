@@ -302,3 +302,26 @@ body.embed .dbar,body.embed .side,body.embed .ahead .search,body.embed .ahead .w
 .pgrid .pf{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:13px}
 .pgrid .pf span{white-space:nowrap}
 @media (max-width:900px){.pgrid{grid-template-columns:1fr}}
+/* v8 : facturation liste, prix à flèches */
+.bfil{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+.bf{border:1px solid #dde4ea;background:#fff;border-radius:20px;padding:7px 13px;font:inherit;font-size:13px;cursor:pointer}
+.bf span{background:#eef2f5;border-radius:10px;padding:1px 7px;margin-left:4px;font-weight:700}
+.bf.on{background:var(--bord);color:#fff;border-color:var(--bord)}.bf.on span{background:rgba(255,255,255,.25)}
+.seg{display:inline-flex;border:1px solid #dde4ea;border-radius:8px;overflow:hidden}
+.seg button{border:0;background:#fff;padding:7px 12px;font:inherit;font-size:13px;cursor:pointer}.seg button.on{background:#1f2a36;color:#fff}
+table.sheet td,table.sheet th{padding:7px 8px;font-size:13px;border-bottom:1px solid #eef1f4}
+table.sheet tr:hover td{background:#f7fafc}table.sheet th.click:hover{background:#eef6fc}
+.pstep{display:inline-flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--ligne,#dde4ea);border-radius:12px;padding:6px 8px;margin-right:8px}
+.pstep label{display:flex;flex-direction:column;align-items:center}.pstep small{color:var(--gris);font-size:11px}
+.pstep input{width:96px;font-size:24px;font-weight:800;border:0;text-align:right;background:transparent;font-family:inherit}
+.pstep input:focus{outline:2px solid var(--ciel);border-radius:6px}
+.pstep span{font-size:22px;font-weight:800;white-space:nowrap}
+.pa{width:38px;height:38px;border-radius:10px;border:1px solid #dde4ea;background:#f4f7fa;font-size:16px;cursor:pointer;color:#1f2a36}
+.pa:hover{background:#e3f1fb}.pa:active{transform:scale(.95)}
+.pstep.big{display:flex;justify-content:space-between;margin:14px 0 8px;padding:10px 12px;border-radius:16px}
+.pstep.big input{width:130px;font-size:32px}.pstep.big span{font-size:30px}.pstep.big .pa{width:52px;height:52px;font-size:20px;border-radius:50%}
+.wapaste{border:2px solid #cfe5f4;background:#f7fbfe}
+.hist{display:flex;flex-direction:column;gap:6px;background:#efeae2;border-radius:10px;padding:12px;max-height:60vh;overflow:auto}
+.hday{align-self:center;background:#fff;border-radius:8px;padding:2px 10px;font-size:12px;color:var(--gris);margin-top:6px}
+.hb{max-width:75%;padding:7px 10px;border-radius:10px;font-size:13px;white-space:pre-wrap;background:#fff}.hb small{display:block;color:var(--gris);font-size:11px}
+.hb.pas{align-self:flex-end;background:#d9fdd3}.hb.auto{align-self:flex-end;background:#e8f4fb;font-style:italic}
