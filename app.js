@@ -5,7 +5,7 @@
 (function () {
 'use strict';
 
-var KEY = 'bx-maquette-v5';
+var KEY = 'bx-maquette-v6';
 var EMBED = /embed=1/.test(location.search);
 var bc = ('BroadcastChannel' in window) ? new BroadcastChannel('bx-maquette') : null;
 var TODAY = '15/12', TOMORROW = '16/12', TODAY_ISO = '2026-12-15';
@@ -28,6 +28,8 @@ var WA_TXT = {
   recu: '/recu → Bien reçu 👍 Je vous envoie le prix et le créneau dans quelques minutes.',
   offre: 'Bonjour {contact}, voici notre proposition :\n🚚 {vehicule}\n📦 {marchandise} · {depart} → {arrivee}\n🕒 {quand}\n💶 {prix} HT, 30 min d’attente incluses\n✅ Pour accepter en un clic : {lien}\nPascal · Best Express'
 };
+function waSeed() { return [['accuse', '🤖 Accusé de réception automatique', 'Message d’absence de WhatsApp Business réglé sur « Toujours » : il part tout seul à chaque client qui écrit. À tester 1 jour sur le téléphone de Pascal.'], ['nuit', '🌙 Variante soir et week-end (20h-7h)', 'Même principe, avec les horaires d’ouverture.'], ['recu', '⚡ Réponse rapide /recu', 'Pascal tape /recu : le message complet s’écrit tout seul.'], ['offre', '💶 Message d’offre (rempli par l’outil)', 'L’outil remplit les champs entre accolades et ouvre la conversation du client.']].map(function (l) { return { k: l[0], lab: l[1], help: l[2], txt: WA_TXT[l[0]] }; }); }
+function waTxt(k) { var m = (S.waMsgs || []).filter(function (x) { return x.k === k; })[0]; return m ? m.txt : (WA_TXT[k] || ''); }
 var DRV0 = {
   pascal: { nom: 'Pascal', adr: true, vm: '2027-06-10', carte: '2028-03-01', adrExp: '2027-02-20' },
   mehdi: { nom: 'Mehdi', vm: '2027-09-01', carte: '2027-11-15' },
@@ -55,21 +57,25 @@ function defaultParams() {
     gasoil: 1.75, gasoilRef: 1.55, partCarb: 30, vitesse: 65, manut: 1, marge: 20,
     delegMarge: 15, delegMax: 800,
     adr: 40, adrCout: 30, urgence: 30, franchise: 30, attente: 10,
-    salaire: 26, fraisJour: 15, heuresMois: 170, coursesMois: 290,
+    heuresMois: 170, coursesMois: 290,
+    vehLines: [{ k: 'conso', lab: '⛽ Consommation', unit: 'L/100 km', kind: 'l100' }, { k: 'adblue', lab: '💧 AdBlue', unit: '€/km', kind: 'km' }, { k: 'pneus', lab: '🛞 Pneus', unit: '€/km', kind: 'km' }, { k: 'entretien', lab: '🔧 Entretien et réparations', unit: '€/km', kind: 'km' }, { k: 'froid', lab: '❄️ Groupe froid (gazole)', unit: '€/km', kind: 'km' },
+      { k: 'leasing', lab: '📄 Leasing ou amortissement', unit: '€/mois', kind: 'mois' }, { k: 'assurance', lab: '🛡️ Assurance véhicule', unit: '€/mois', kind: 'mois' }, { k: 'geoloc', lab: '📍 Géolocalisation / boîtier', unit: '€/mois', kind: 'mois' }, { k: 'essieu', lab: '⚖️ Taxe à l’essieu (12 t et plus)', unit: '€/mois', kind: 'mois' }, { k: 'divers', lab: '🧽 CT, chrono, lavage, ATP', unit: '€/mois', kind: 'mois' }],
+    drvLines: [{ k: 'salaire', lab: '👤 Salaire chargé', val: 26, unit: '€/h' }, { k: 'fraisJour', lab: '🍽️ Frais de route (repas, découcher)', val: 15, unit: '€/jour' }],
+    structLines: [{ k: 'bureau', lab: '👩‍💼 Personnel de bureau (salaires chargés)', val: 3400 }, { k: 'depot', lab: '🏭 Dépôt : loyer, énergie, charges', val: 1800 }, { k: 'honoraires', lab: '📑 Honoraires et frais bancaires', val: 900 }, { k: 'assurances', lab: '🛡️ Assurances RC et marchandises', val: 700 }, { k: 'telecom', lab: '📱 Téléphones, logiciels, internet', val: 500 }, { k: 'direction', lab: '🚗 Direction et frais généraux', val: 1700 }],
+    extraSupp: [],
     veh: {
       T1: { conso: 9, adblue: 0.01, pneus: 0.02, entretien: 0.05, froid: 0, leasing: 650, assurance: 150, geoloc: 30, essieu: 0, divers: 50 },
       T2: { conso: 13, adblue: 0.01, pneus: 0.03, entretien: 0.07, froid: 0, leasing: 950, assurance: 220, geoloc: 30, essieu: 0, divers: 60 },
       FR: { conso: 15, adblue: 0.01, pneus: 0.03, entretien: 0.09, froid: 0.03, leasing: 1350, assurance: 260, geoloc: 30, essieu: 0, divers: 140 }
     },
-    struct: { bureau: 3400, depot: 1800, honoraires: 900, assurances: 700, telecom: 500, direction: 1700 }
   };
 }
-function vehKm(vt) { var p = S.params, v = p.veh[vt || 'T2']; return v.conso / 100 * p.gasoil + v.adblue + v.pneus + v.entretien + v.froid; }
-function vehFixeMois(vt) { var v = S.params.veh[vt || 'T2']; return v.leasing + v.assurance + v.geoloc + v.essieu + v.divers; }
+function vehKm(vt) { var p = S.params, v = p.veh[vt || 'T2']; return p.vehLines.reduce(function (a, l) { var x = Number(v[l.k]) || 0; return a + (l.kind === 'l100' ? x / 100 * p.gasoil : l.kind === 'km' ? x : 0); }, 0); }
+function vehFixeMois(vt) { var v = S.params.veh[vt || 'T2']; return S.params.vehLines.reduce(function (a, l) { return a + (l.kind === 'mois' ? Number(v[l.k]) || 0 : 0); }, 0); }
 function vehH(vt) { return vehFixeMois(vt) / S.params.heuresMois; }
-function structMois() { var t = S.params.struct; return Object.keys(t).reduce(function (a, k) { return a + Number(t[k]); }, 0); }
+function structMois() { return S.params.structLines.reduce(function (a, l) { return a + Number(l.val || 0); }, 0); }
 function structCourse() { return structMois() / S.params.coursesMois; }
-function drvH() { return S.params.salaire + S.params.fraisJour / 10; }
+function drvH() { return S.params.drvLines.reduce(function (a, l) { return a + (l.unit === '€/jour' ? Number(l.val) / 10 : Number(l.val)); }, 0); }
 
 /* ---------- Archives de novembre (fictives) ---------- */
 function priceSeed() {
@@ -182,7 +188,7 @@ function initialState() {
   c.forEach(function (x) { if (x.st === 'livree' && x.bill !== 'prete') x.bill = billIssues(x).length ? 'bloquee' : 'a_controler'; });
 
   return {
-    v: 5, clock: '09:40', priceLog: priceSeed(), archive: archiveHist(), params: defaultParams(), courses: c, tourStep: 0, planValidated: false,
+    v: 6, clock: '09:40', priceLog: priceSeed(), clients: JSON.parse(JSON.stringify(CLIENTS)), waMsgs: waSeed(), kpis: ['courses', 'encours', 'ca', 'marge'], archive: archiveHist(), params: defaultParams(), courses: c, tourStep: 0, planValidated: false,
     drivers: JSON.parse(JSON.stringify(DRV0)), veh: JSON.parse(JSON.stringify(VEH0)),
     gaz: { sf: true, tn: false, cv: true, am: false, na: false, ec: true, rl: true, pm: false },
     waitOn: null, waitStart: '', sig: {},
@@ -221,8 +227,9 @@ function initialState() {
 var S;
 function load() {
   try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; }
-  if (!S || S.v !== 5) { S = initialState(); S.requests.forEach(function (r) { r.ts = Date.now() - minsSince(r.at) * 60000; }); persist(); }
+  if (!S || S.v !== 6) { S = initialState(); S.requests.forEach(function (r) { r.ts = Date.now() - minsSince(r.at) * 60000; }); persist(); }
   DRIVERS = S.drivers; VEH = S.veh;
+  Object.keys(CLIENTS).forEach(function (k) { delete CLIENTS[k]; }); Object.assign(CLIENTS, S.clients);
   Object.keys(CLIENTS).forEach(function (k) { CLIENTS[k].gaz = !!S.gaz[k]; });
 }
 function persist() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
@@ -442,12 +449,31 @@ function actionList() {
   S.invoices.filter(function (i) { return i.st !== 'payee' && lateOf(i) > 0; }).forEach(function (i) { L.push({ p: 2, who: 'Zoé', t: 'Facture ' + i.n + ' · ' + cliNom(i.cli) + ' en retard', s: lateOf(i) + ' jours après l’échéance · ' + eur(i.ht) + ' HT', b: '<button class="btn s" data-a="go" data-h="#/exploitation/facturation">Relancer</button>' }); });
   return L;
 }
+var KPI = {
+  courses: ['🚚', 'courses aujourd’hui', 'b', function () { return S.courses.filter(function (c) { return c.date === TODAY; }).length; }, function () { return S.courses.filter(function (c) { return c.date === TODAY; }); }],
+  encours: ['🛣️', 'en route / livrées', 'o', function () { var T = S.courses.filter(function (c) { return c.date === TODAY; }); return T.filter(function (c) { return ['au_chargement', 'chargee', 'en_route', 'sur_place'].indexOf(c.st) >= 0; }).length + ' / ' + T.filter(function (c) { return c.st === 'livree'; }).length; }, function () { return S.courses.filter(function (c) { return c.date === TODAY && c.st !== 'confirmee'; }); }],
+  ca: ['💶', 'chiffre d’affaires du jour (HT)', 'c', function () { return eur(S.courses.filter(function (c) { return c.date === TODAY; }).reduce(function (s, c) { return s + (c.price || 0) + waitFee(c); }, 0)); }, function () { return S.courses.filter(function (c) { return c.date === TODAY; }); }],
+  marge: ['📈', 'marge prévue du jour', 'g', function () { return eur(S.courses.filter(function (c) { return c.date === TODAY; }).reduce(function (s, c) { return s + (marginOf(c) || 0); }, 0)); }, function () { return S.courses.filter(function (c) { return c.date === TODAY; }); }],
+  perte: ['⚠️', 'courses du jour à perte', 'b', function () { return KPI.perte[4]().length; }, function () { return S.courses.filter(function (c) { return c.date === TODAY && marginOf(c) != null && marginOf(c) < 0; }); }],
+  demain: ['🗓️', 'courses planifiées demain', 'c', function () { return planCourses().length; }, function () { return planCourses(); }],
+  facturer: ['🧾', 'courses à contrôler ou bloquées', 'o', function () { return KPI.facturer[4]().length; }, function () { return S.courses.filter(function (c) { return c.bill === 'a_controler' || c.bill === 'bloquee'; }); }],
+  demandes: ['📲', 'demandes sans réponse', 'b', function () { return S.requests.filter(isPending).length; }, null],
+  retard: ['⏰', 'factures en retard (HT)', 'o', function () { return eur(S.invoices.filter(function (i) { return i.st !== 'payee' && lateOf(i) > 0; }).reduce(function (a, i) { return a + i.ht; }, 0)); }, null],
+  km: ['🛣️', 'km prévus aujourd’hui', 'c', function () { return S.courses.filter(function (c) { return c.date === TODAY; }).reduce(function (s, c) { return s + (c.km || 0); }, 0) + ' km'; }, function () { return S.courses.filter(function (c) { return c.date === TODAY; }); }]
+};
+function kpiRow() {
+  return '<div class="grid g4 kpis">' + S.kpis.filter(function (k) { return KPI[k]; }).map(function (k) { var K = KPI[k]; return '<div class="card kpi ' + K[2] + ' click" data-a="kpi" data-k="' + k + '"><button class="kx" data-a="kpidel" data-k="' + k + '" title="Retirer">✕</button><div class="ki">' + K[0] + '</div><div class="v">' + K[3]() + '</div><div class="l">' + K[1] + ' ›</div></div>'; }).join('') +
+    '<button class="card kpiadd" data-a="kpiaddm">＋<br><small>Ajouter un indicateur</small></button></div>';
+}
+function coursesTable(L) {
+  return '<div class="tscroll" style="max-height:60vh"><table><tr><th>Course</th><th>🏢 Client</th><th>📍 Trajet</th><th>👤 Livreur</th><th>🕒 Arrivée</th><th>Statut</th><th>💶 Prix</th><th>📈 Marge</th></tr>' + L.map(function (c) { var m = marginOf(c); return '<tr><td><b>' + c.id + '</b>' + (c.adr ? ' ☢️' : '') + (c.need === 'FR' ? ' ❄️' : '') + '</td><td>' + cliNom(c.cli) + '</td><td>' + esc(c.from) + '<br>→ ' + esc(c.to) + '</td><td>' + drvNom(c) + '<br><small>' + vehTxt(c) + '</small></td><td>' + (c.delivered ? '✅ ' + c.delivered : (c.eta || (c.start ? hh(c.start) : '—'))) + '</td><td>' + pill(ST, c.st) + '</td><td>' + eur(c.price) + '</td><td style="font-weight:700;color:' + (m < 0 ? 'var(--bord)' : 'var(--vert)') + '">' + eur(m) + '</td></tr>'; }).join('') + '</table></div>';
+}
 function exHome() {
   var t = exToday(), cut = t.indexOf('<div class="grid g2" style="margin-top:14px;grid-template-columns:2fr 1fr">');
   var flt = ui.actf || (PREF.persona === 'zoe' ? 'Zoé' : 'Tous');
   var L = actionList().filter(function (x) { return flt === 'Tous' || x.who === flt; });
   var grp = [[1, 'À traiter en priorité', 'r'], [2, 'À traiter aujourd’hui', 'o']];
-  var h = t.slice(0, cut) + '<div class="row" style="margin:20px 0 8px"><h2 style="margin:0">Actions en attente</h2><span class="sp"></span><label class="muted">Afficher <select data-f="actf">' + ['Tous', 'Pascal', 'Zoé'].map(function (o) { return '<option' + (o === flt ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></label></div>';
+  var h = kpiRow() + '<div class="row" style="margin:20px 0 8px"><h2 style="margin:0">Actions en attente</h2><span class="sp"></span><label class="muted">Afficher <select data-f="actf">' + ['Tous', 'Pascal', 'Zoé'].map(function (o) { return '<option' + (o === flt ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></label></div>';
   grp.forEach(function (g) {
     var G = L.filter(function (x) { return x.p === g[0]; }); if (!G.length) return;
     h += '<div class="acts ' + g[2] + '"><div class="ah">' + g[1] + ' <span>' + G.length + '</span></div>' + G.map(function (x) {
@@ -583,13 +609,14 @@ function exPlanning() {
   h += issues.length ? issues.map(function (i) { return '<div class="alert ' + i.lvl + '">' + (i.lvl === 'r' ? '⛔' : '⚠️') + ' <span class="sp">' + esc(i.txt) + '</span>' + (i.fix ? '<button class="btn s" data-a="shift" data-id="' + i.fix + '">Décaler ' + i.fix + ' après la 1re course ADR et prévenir le client</button>' : '') + '</div>'; }).join('') : '<div class="alert g">✅ Aucun conflit : ADR, frigo, véhicules, échéances et horaires sont cohérents.</div>';
   var scale = '', grid = '';
   for (var t = H0; t <= H1; t++) { scale += '<span style="left:' + ((t - H0) / (H1 - H0) * 100) + '%">' + t + 'h</span>'; grid += '<div class="grid-l" style="left:' + ((t - H0) / (H1 - H0) * 100) + '%"></div>'; }
+  h += '<div class="row" style="margin-top:12px"><small class="muted">✋ Glissez une course pour changer d’heure ou de livreur · double-cliquez sur une ligne vide pour créer un créneau</small><span class="sp"></span><button class="btn s p" data-a="slotnew">＋ Créer un créneau</button></div>';
   h += '<div class="gantt" style="margin:12px 0"><div class="hrs"><div style="padding:4px 10px">Livreur</div><div class="scale">' + scale + '</div></div>' +
     Object.keys(DRIVERS).map(function (d) {
       var mine = P.filter(function (c) { return c.drv === d; });
-      return '<div class="ln"><div class="who"><b>' + DRIVERS[d].nom + (DRIVERS[d].adr ? ' ☢️' : '') + '</b><small class="muted">' + (mine.length ? mine.length + ' course' + (mine.length > 1 ? 's' : '') : 'disponible') + '</small></div><div class="bar">' + grid +
-        mine.map(function (c) { return '<div class="blk' + (ui.sel === c.id ? ' sel' : '') + '" data-a="selplan" data-id="' + c.id + '" style="left:' + ((c.start - H0) / (H1 - H0) * 100) + '%;width:' + (c.dur / (H1 - H0) * 100) + '%;background:' + (COLORS[c.cli] || '#666') + '" title="' + c.id + '">' + hh(c.start) + ' ' + c.id + '<br>' + esc(c.to.split(',')[0]) + '</div>'; }).join('') + '</div></div>';
+      return '<div class="ln"><div class="who"><b>' + DRIVERS[d].nom + (DRIVERS[d].adr ? ' ☢️' : '') + '</b><small class="muted">' + (mine.length ? mine.length + ' course' + (mine.length > 1 ? 's' : '') : 'disponible') + '</small></div><div class="bar" data-drv="' + d + '" title="Glissez une course ici, ou double-cliquez pour créer un créneau">' + grid +
+        mine.map(function (c) { return '<div class="blk' + (ui.sel === c.id ? ' sel' : '') + '" draggable="true" data-drag="' + c.id + '" data-a="selplan" data-id="' + c.id + '" style="left:' + ((c.start - H0) / (H1 - H0) * 100) + '%;width:' + (c.dur / (H1 - H0) * 100) + '%;background:' + (COLORS[c.cli] || '#666') + '" title="' + c.id + '">' + hh(c.start) + ' ' + c.id + '<br>' + esc(c.to.split(',')[0]) + '</div>'; }).join('') + '</div></div>';
     }).join('') + (P.some(function (c) { return c.sub; }) ? '<div class="ln"><div class="who"><b>🤝 Sous-traitance</b><small class="muted">partenaire</small></div><div class="bar">' + grid + P.filter(function (c) { return c.sub; }).map(function (c) { return '<div class="blk" style="left:' + ((c.start - H0) / (H1 - H0) * 100) + '%;width:' + (Math.min(c.dur, H1 - c.start) / (H1 - H0) * 100) + '%;background:#8a94a0">' + hh(c.start) + ' ' + c.id + '<br>' + esc(c.to.split(',')[0]) + '</div>'; }).join('') + '</div></div>' : '') + '</div>';
-  h += '<div class="row" style="font-size:12px;gap:12px">' + Object.keys(COLORS).map(function (k) { return '<span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:' + COLORS[k] + '"></span> ' + CLIENTS[k].nom + '</span>'; }).join('') + '</div>';
+  h += '<div class="row" style="font-size:12px;gap:12px">' + Object.keys(COLORS).filter(function (k) { return CLIENTS[k]; }).map(function (k) { return '<span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:' + COLORS[k] + '"></span> ' + CLIENTS[k].nom + '</span>'; }).join('') + '</div>';
   h += '<div class="card" style="margin-top:12px"><div class="tscroll"><table><tr><th>Créneau</th><th>Course</th><th>Besoin</th><th>Livreur</th><th>Véhicule</th><th>Pourquoi ce choix</th><th>Marge</th></tr>' +
     P.map(function (c) {
       var bad = issues.some(function (i) { return i.id === c.id && i.lvl === 'r'; });
@@ -726,19 +753,51 @@ function exParc() {
 
 /* Tableau de bord (rapports simplifiés) */
 var MONTH = { sf: [31, 10850, 6020], tn: [26, 7300, 3880], cv: [18, 6180, 2690], am: [22, 4620, 4200], na: [15, 3750, 2580], ec: [11, 2530, 1210], rl: [9, 3510, 1350], pm: [21, 8930, 3790] };
+var HIST = null;
+function histCourses() {
+  if (HIST) return HIST;
+  var PL = ['Rouen, port', 'Le Havre, port 2000', 'Évreux, ZI n°2', 'Caen, ZI Mondeville', 'Elbeuf, ZA du Cléon', 'Dieppe, quai', 'Lisieux, ZA', 'Vernon, Douers', 'Beauvais, ZA', 'Rennes, ZI Sud-Est', 'Roissy, zone cargo', 'Alençon, ZI Nord'];
+  HIST = [];
+  Object.keys(MONTH).forEach(function (k, ci) {
+    var m = MONTH[k], n = m[0];
+    for (var i = 0; i < n; i++) {
+      var d = 1 + ((i * 7 + ci * 3) % 15), w = 0.85 + ((i * 13 + ci) % 7) * 0.05;
+      HIST.push({ id: k.toUpperCase() + '-' + (5400 + ci * 40 + i), cli: k, day: d, from: PL[(i + ci) % PL.length], to: PL[(i * 3 + ci + 5) % PL.length], km: Math.round(m[2] / n * w), price: Math.round(m[1] / n * w / 5) * 5, veh: ci % 4 === 2 ? 'FR' : i % 3 === 0 ? 'T1' : 'T2' });
+    }
+  });
+  return HIST;
+}
+function dayOf(v) { return v ? Number(v.split('-')[2]) : null; }
 function exDash() {
-  var ckm = costOf(188, 'T2').total / 188;
-  var rows = Object.keys(MONTH).map(function (k) { var m = MONTH[k]; return { k: k, n: m[0], ca: m[1], km: m[2], ekm: m[1] / m[2], marge: m[1] - m[2] * ckm }; }).sort(function (a, b) { return b.ca - a.ca; });
-  var tot = rows.reduce(function (s, r) { s.n += r.n; s.ca += r.ca; s.mg += r.marge; return s; }, { n: 0, ca: 0, mg: 0 });
-  var maxE = 3;
-  var h = '<div class="grid g4"><div class="card kpi b"><div class="v">' + tot.n + '</div><div class="l">courses du 1er au 15 décembre</div></div><div class="card kpi c"><div class="v">' + eur(tot.ca) + '</div><div class="l">chiffre d’affaires HT</div></div><div class="card kpi g"><div class="v">' + eur(tot.mg) + '</div><div class="l">marge estimée</div></div><div class="card kpi o"><div class="v">' + num(tot.n / 11, 1) + '</div><div class="l">courses par jour ouvré</div></div></div>';
-  h += '<div class="card" style="margin-top:14px"><h3>💶 Chiffre d’affaires et marge par client</h3><p class="muted" style="margin-top:0">Trait rouge : coût de revient moyen ≈ ' + num(ckm, 2) + ' €/km avec les paramètres actuels. En dessous, la course coûte plus qu’elle ne rapporte.</p><div class="tscroll"><table><tr><th>Client</th><th>Courses</th><th>CA HT</th><th style="width:38%">€ par km</th><th>Marge estimée</th></tr>' +
+  var d0 = dayOf(ui.p0) || 1, d1 = dayOf(ui.p1) || 15;
+  var L = histCourses().filter(function (c) { return c.day >= d0 && c.day <= d1 && CLIENTS[c.cli]; });
+  L.forEach(function (c) { c.cost = costOf(c.km, c.veh).total; c.marge = c.price - c.cost; });
+  var by = {}; L.forEach(function (c) { var r = by[c.cli] = by[c.cli] || { k: c.cli, n: 0, ca: 0, km: 0, marge: 0 }; r.n++; r.ca += c.price; r.km += c.km; r.marge += c.marge; });
+  var rows = Object.keys(by).map(function (k) { var r = by[k]; r.ekm = r.ca / r.km; return r; }).sort(function (a, b) { return b.ca - a.ca; });
+  var tot = rows.reduce(function (s, r) { s.n += r.n; s.ca += r.ca; s.mg += r.marge; s.km += r.km; return s; }, { n: 0, ca: 0, mg: 0, km: 0 });
+  var ckm = tot.km ? (tot.ca - tot.mg) / tot.km : 1.2, maxE = 3, days = 0;
+  for (var d = d0; d <= d1; d++) { var wd = new Date(2026, 11, d).getDay(); if (wd && wd < 6) days++; }
+  var h = '<div class="card row" style="margin-bottom:14px">📅 <b>Période</b> du <input type="date" class="inp" data-f="per.p0" min="2026-12-01" max="2026-12-15" value="' + (ui.p0 || '2026-12-01') + '"> au <input type="date" class="inp" data-f="per.p1" min="2026-12-01" max="2026-12-15" value="' + (ui.p1 || '2026-12-15') + '">' +
+    [['1-15', 'Tout décembre'], ['1-5', 'Semaine 1'], ['7-11', 'Semaine 2'], ['14-15', 'Cette semaine']].map(function (x) { return '<button class="btn s" data-a="per" data-r="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '<span class="sp"></span><small class="muted">Cliquez sur un client ou un indicateur pour le détail des courses.</small></div>';
+  h += '<div class="grid g4">' + [['🚚', tot.n, 'courses sur la période', 'b', 'all'], ['💶', eur(tot.ca), 'chiffre d’affaires HT', 'c', 'all'], ['📈', eur(tot.mg), 'marge estimée', 'g', 'all'], ['⚠️', L.filter(function (c) { return c.marge < 0; }).length, 'courses à perte', 'o', 'loss']].map(function (k) { return '<div class="card kpi ' + k[3] + ' click" data-a="rentdet" data-k="' + k[4] + '"><div class="ki">' + k[0] + '</div><div class="v">' + k[1] + '</div><div class="l">' + k[2] + '</div></div>'; }).join('') + '</div>';
+  h += '<div class="card" style="margin-top:14px"><h3>💶 Chiffre d’affaires et marge par client</h3><p class="muted" style="margin-top:0">Trait rouge : coût de revient moyen ≈ ' + num(ckm, 2) + ' €/km. ' + days + ' jours ouvrés, ' + num(tot.n / Math.max(1, days), 1) + ' courses par jour.</p><div class="tscroll"><table><tr><th>Client</th><th>🚚 Courses</th><th>💶 CA HT</th><th style="width:34%">€ par km</th><th>📈 Marge</th><th></th></tr>' +
     rows.map(function (r) {
       var w = Math.min(100, r.ekm / maxE * 100), cl = ckm / maxE * 100, bad = r.ekm < ckm;
-      return '<tr><td><b>' + CLIENTS[r.k].nom + '</b></td><td>' + r.n + '</td><td>' + eur(r.ca) + '</td><td><div style="position:relative;height:18px;background:var(--gris-l);border-radius:4px"><div style="height:18px;width:' + w + '%;background:' + (bad ? 'var(--bord)' : r.ekm < ckm * 1.2 ? 'var(--or)' : 'var(--vert)') + ';border-radius:4px"></div><div style="position:absolute;top:-3px;bottom:-3px;left:' + cl + '%;width:2px;background:var(--bord)"></div></div><small>' + num(r.ekm, 2) + ' €/km</small></td><td style="color:' + (r.marge < 0 ? 'var(--bord)' : 'inherit') + ';font-weight:700">' + eur(r.marge) + '</td></tr>';
-    }).join('') + '</table></div><div class="alert o">⚠️ Atlantique Messagerie paie 1,10 €/km : ses courses sont à perte. Proposer une nouvelle grille ou refuser les courses sous le plancher.</div></div>';
+      return '<tr class="click" data-a="rentdet" data-k="' + r.k + '"><td><b>' + CLIENTS[r.k].nom + '</b></td><td>' + r.n + '</td><td>' + eur(r.ca) + '</td><td><div style="position:relative;height:18px;background:var(--gris-l);border-radius:4px"><div style="height:18px;width:' + w + '%;background:' + (bad ? 'var(--bord)' : r.ekm < ckm * 1.2 ? 'var(--or)' : 'var(--vert)') + ';border-radius:4px"></div><div style="position:absolute;top:-3px;bottom:-3px;left:' + cl + '%;width:2px;background:var(--bord)"></div></div><small>' + num(r.ekm, 2) + ' €/km</small></td><td style="color:' + (r.marge < 0 ? 'var(--bord)' : 'inherit') + ';font-weight:700">' + eur(r.marge) + '</td><td><span class="btn s">Détail ›</span></td></tr>';
+    }).join('') + '</table></div></div>';
   h += fleetCard();
   return h;
+}
+function rentModal(k) {
+  var d0 = dayOf(ui.p0) || 1, d1 = dayOf(ui.p1) || 15;
+  var L = histCourses().filter(function (c) { return c.day >= d0 && c.day <= d1 && CLIENTS[c.cli] && (k === 'all' || k === 'loss' || c.cli === k); });
+  L.forEach(function (c) { c.cost = costOf(c.km, c.veh).total; c.marge = c.price - c.cost; });
+  if (k === 'loss') L = L.filter(function (c) { return c.marge < 0; });
+  L.sort(function (a, b) { return a.day - b.day; });
+  var vi = { T1: '🚐', T2: '🚚', FR: '❄️' };
+  return '<h3>' + (k === 'all' ? '🚚 Toutes les courses' : k === 'loss' ? '⚠️ Courses à perte' : '🏢 ' + CLIENTS[k].nom) + ' · du ' + d0 + ' au ' + d1 + ' décembre</h3><p class="muted">' + L.length + ' courses · ' + eur(L.reduce(function (a, c) { return a + c.price; }, 0)) + ' HT · marge ' + eur(L.reduce(function (a, c) { return a + c.marge; }, 0)) + '</p>' +
+    '<div class="tscroll" style="max-height:60vh"><table><tr><th>📅 Date</th><th>Course</th>' + (k.length > 3 ? '<th>Client</th>' : '') + '<th>📍 Trajet</th><th>🛣️ Km</th><th>💶 Prix</th><th>🧮 Coût</th><th>📈 Marge</th><th>€/km</th></tr>' +
+    L.map(function (c) { return '<tr><td>' + (c.day < 10 ? '0' : '') + c.day + '/12</td><td><b>' + vi[c.veh] + ' ' + c.id + '</b></td>' + (k.length > 3 ? '<td>' + CLIENTS[c.cli].nom + '</td>' : '') + '<td>' + esc(c.from) + ' → ' + esc(c.to) + '</td><td>' + c.km + '</td><td>' + eur(c.price) + '</td><td>' + eur(c.cost) + '</td><td style="font-weight:700;color:' + (c.marge < 0 ? 'var(--bord)' : 'var(--vert)') + '">' + eur(c.marge) + '</td><td>' + num(c.price / c.km, 2) + '</td></tr>'; }).join('') + '</table></div><div class="row" style="margin-top:10px"><span class="sp"></span><button class="btn" data-a="closemodal">Fermer</button></div>';
 }
 
 function fleetCard() {
@@ -753,33 +812,38 @@ function fleetCard() {
 }
 
 /* Grilles et paramètres */
+function inp(f, val, w, type, extra) { return '<input class="inp" type="' + (type || 'number') + '" ' + (type === 'text' ? '' : 'step="any" ') + 'value="' + esc(val) + '" data-f="' + f + '" style="width:' + (w || 80) + 'px"' + (extra || '') + '>'; }
+function rowBtns(kind, i, canDel) { if (kind === 'px') return '<span class="rbtn"><span class="ib lockd" title="Paramètre de base du calcul : modifiez la valeur">🔒</span></span>'; return '<span class="rbtn"><button class="ib" title="Dupliquer comme modèle" data-a="pdup" data-kind="' + kind + '" data-i="' + i + '">⧉</button>' + (canDel === false ? '<span class="ib lockd" title="Utilisé par le calcul : mettre à 0 plutôt que supprimer">🔒</span>' : '<button class="ib del" title="Supprimer" data-a="pdel" data-kind="' + kind + '" data-i="' + i + '">🗑</button>') + '</span>'; }
+function addBtn(kind, lab) { return '<button class="btn s addb" data-a="padd" data-kind="' + kind + '">＋ ' + lab + '</button>'; }
 function exParams() {
-  var p = S.params;
-  function f(k, lab, unit, step) { return '<label class="card" style="box-shadow:none;padding:10px">' + lab + '<br><input type="number" step="' + (step || 1) + '" value="' + p[k] + '" data-f="param.' + k + '" style="width:100px;font:inherit;padding:6px;border:1px solid var(--ligne);border-radius:8px"> ' + unit + '</label>'; }
-  var h = '<div class="card"><h3>📋 Grilles tarifaires par client</h3><p class="muted" style="margin-top:0">Le chiffrage part de la grille du client, puis la compare au prix plancher. La surcharge gazole s’active client par client.</p><div class="tscroll"><table><tr><th>Client</th><th>€ / km</th><th>Minimum</th><th>Surcharge gazole indexée</th><th>Exemple 190 km</th></tr>' +
-    Object.keys(CLIENTS).map(function (k) { var g = gridPrice(k, 190); return '<tr><td><b>' + CLIENTS[k].nom + '</b></td><td>' + num(CLIENTS[k].ekm, 2) + ' €</td><td>' + CLIENTS[k].mini + ' €</td><td><label><input type="checkbox" data-f="gaz" data-k="' + k + '"' + (CLIENTS[k].gaz ? ' checked' : '') + '> ' + (CLIENTS[k].gaz ? 'activée (+' + num(gazPct(), 1) + ' %)' : 'non') + '</label></td><td>' + eur(g.total) + '</td></tr>'; }).join('') + '</table></div>' +
-    '<p class="note">⛽ Indexation : (gazole du jour − gazole de référence) ÷ référence × part du carburant dans le prix. Aujourd’hui : (' + num(p.gasoil, 2) + ' − ' + num(p.gasoilRef, 2) + ') ÷ ' + num(p.gasoilRef, 2) + ' × ' + p.partCarb + ' % = +' + num(gazPct(), 1) + ' %.</p></div>';
-  function g(path, val, unit, step, w) { return '<input type="number" step="' + (step || 1) + '" value="' + val + '" data-f="cout.' + path + '" style="width:' + (w || 80) + 'px;font:inherit;padding:4px 6px;border:1px solid var(--ligne);border-radius:8px"> <small>' + unit + '</small>'; }
+  var p = S.params, CK = Object.keys(CLIENTS).filter(function (k) { return !CLIENTS[k].archived; }), AR = Object.keys(CLIENTS).filter(function (k) { return CLIENTS[k].archived; });
+  function f(k, lab, unit) { return '<label class="pf">' + lab + '<span>' + inp('param.' + k, p[k], 90) + ' <small>' + unit + '</small></span></label>'; }
+  var h = '<div class="ptoc">' + [['pc-cli', '📋 Grilles clients'], ['pc-veh', '🚚 Coûts véhicules'], ['pc-drv', '👤 Chauffeur et course'], ['pc-str', '🏢 Structure'], ['pc-prix', '💶 Prix et marge'], ['pc-wa', '💬 Messages WhatsApp']].map(function (x) { return '<a href="javascript:void(0)" data-a="scrollto" data-t="' + x[0] + '">' + x[1] + '</a>'; }).join('') + '</div>';
+  h += '<div class="card" id="pc-cli"><div class="row"><h3 style="margin:0">📋 Grilles tarifaires par client</h3><span class="sp"></span>' + addBtn('cli', 'Ajouter un client') + '</div><p class="muted">Tout se modifie directement dans le tableau. ⧉ crée un nouveau client sur le modèle de la ligne.</p><div class="tscroll"><table><tr><th>Client</th><th>Contact</th><th>€ / km</th><th>Minimum</th><th>⛽ Surcharge gazole</th><th>Exemple 190 km</th><th></th></tr>' +
+    CK.map(function (k) { var c = CLIENTS[k], g = gridPrice(k, 190); return '<tr><td>' + inp('cli.' + k + '.nom', c.nom, 210, 'text') + '</td><td>' + inp('cli.' + k + '.contact', c.contact, 90, 'text') + '</td><td>' + inp('cli.' + k + '.ekm', c.ekm, 70) + '</td><td>' + inp('cli.' + k + '.mini', c.mini, 70) + ' €</td><td><label><input type="checkbox" data-f="gaz" data-k="' + k + '"' + (c.gaz ? ' checked' : '') + '> ' + (c.gaz ? '+' + num(gazPct(), 1) + ' %' : 'non') + '</label></td><td><b>' + eur(g.total) + '</b></td><td>' + rowBtns('cli', k) + '</td></tr>'; }).join('') + '</table></div>' +
+    (AR.length ? '<p class="muted">🗄️ Clients archivés (historique conservé) : ' + AR.map(function (k) { return CLIENTS[k].nom + ' <button class="btn s" data-a="cliback" data-k="' + k + '">Restaurer</button>'; }).join(' ') + '</p>' : '') +
+    '<p class="note">⛽ Indexation : (gazole du jour − gazole de référence) ÷ référence × part du carburant. Aujourd’hui : +' + num(gazPct(), 1) + ' %.</p></div>';
   var VT = [['T1', 'Fourgon 12 m³'], ['T2', 'Porteur 20 m³ hayon'], ['FR', 'Frigorifique 20 m³']];
-  var VL = [['conso', '⛽ Consommation', 'L/100 km', 0.5], ['adblue', '💧 AdBlue', '€/km', 0.005], ['pneus', '🛞 Pneus', '€/km', 0.005], ['entretien', '🔧 Entretien et réparations', '€/km', 0.01], ['froid', '❄️ Groupe froid (gazole)', '€/km', 0.01], ['leasing', '📄 Leasing ou amortissement', '€/mois', 10], ['assurance', '🛡️ Assurance véhicule', '€/mois', 10], ['geoloc', '📍 Géolocalisation / boîtier', '€/mois', 5], ['essieu', '⚖️ Taxe à l’essieu (12 t et plus)', '€/mois', 5], ['divers', '🧽 CT, chrono, lavage, ATP', '€/mois', 5]];
-  h += '<div class="card" style="margin-top:14px"><h3>🚚 Coûts par type de véhicule <small class="muted">(fictifs, à valider avec Pascal)</small></h3><div class="tscroll"><table><tr><th>Poste</th>' + VT.map(function (v) { return '<th>' + v[1] + '</th>'; }).join('') + '</tr>' +
-    VL.map(function (l) { return '<tr><td>' + l[1] + '</td>' + VT.map(function (v) { return '<td>' + g('veh.' + v[0] + '.' + l[0], p.veh[v[0]][l[0]], l[2], l[3]) + '</td>'; }).join('') + '</tr>'; }).join('') +
-    '<tr><th>= Coût au km roulé</th>' + VT.map(function (v) { return '<th>' + num(vehKm(v[0]), 3) + ' €/km</th>'; }).join('') + '</tr><tr><th>= Coût véhicule à l’heure</th>' + VT.map(function (v) { return '<th>' + num(vehH(v[0]), 2) + ' €/h <small>(' + eur(vehFixeMois(v[0])) + '/mois ÷ ' + p.heuresMois + ' h)</small></th>'; }).join('') + '</tr></table></div>' +
-    '<div class="alert o">⚖️ <span><b>Taxe à l’essieu</b> : due seulement pour les camions de <b>12 tonnes et plus</b> (poids total autorisé). Les fourgons et porteurs 20 m³ ne sont normalement pas concernés : à confirmer avec Pascal, véhicule par véhicule.</span></div></div>';
-  var SL = [['bureau', '👩‍💼 Personnel de bureau (salaires chargés)'], ['depot', '🏭 Dépôt : loyer, énergie, charges'], ['honoraires', '📑 Honoraires et frais bancaires'], ['assurances', '🛡️ Assurances RC et marchandises transportées'], ['telecom', '📱 Téléphones, logiciels, internet'], ['direction', '🚗 Direction et frais généraux']];
-  h += '<div class="grid g2" style="margin-top:14px"><div class="card"><h3>👤 Chauffeur et course</h3><table>' +
-    '<tr><td>Salaire chargé</td><td>' + g('salaire', p.salaire, '€/h', 0.5) + '</td></tr><tr><td>Frais de route (repas, découcher)</td><td>' + g('fraisJour', p.fraisJour, '€/jour', 1) + '</td></tr>' +
-    '<tr><td>⛽ Gazole du jour</td><td>' + g('gasoil', p.gasoil, '€/L', 0.01) + '</td></tr><tr><td>⛽ Gazole de référence (indexation)</td><td>' + g('gasoilRef', p.gasoilRef, '€/L', 0.01) + '</td></tr><tr><td>⛽ Part du carburant dans le prix</td><td>' + g('partCarb', p.partCarb, '%') + '</td></tr>' +
-    '<tr><td>🛣️ Vitesse moyenne</td><td>' + g('vitesse', p.vitesse, 'km/h') + '</td></tr><tr><td>📦 Chargement + livraison</td><td>' + g('manut', p.manut, 'h', 0.25) + '</td></tr><tr><td>☢️ Coût ADR (équipement, formation, conseiller)</td><td>' + g('adrCout', p.adrCout, '€/course') + '</td></tr>' +
-    '<tr><td>📅 Heures d’utilisation d’un véhicule</td><td>' + g('heuresMois', p.heuresMois, 'h/mois', 5) + '</td></tr><tr><th>= Chauffeur à l’heure</th><th>' + num(drvH(), 2) + ' €/h</th></tr></table></div>' +
-    '<div class="card"><h3>🏢 Frais de structure</h3><table>' + SL.map(function (l) { return '<tr><td>' + l[1] + '</td><td>' + g('struct.' + l[0], p.struct[l[0]], '€/mois', 50) + '</td></tr>'; }).join('') +
-    '<tr><td>Courses par mois</td><td>' + g('coursesMois', p.coursesMois, 'courses', 5) + '</td></tr><tr><th>= Part par course</th><th>' + eur(structCourse()) + ' <small>(' + eur(structMois()) + '/mois)</small></th></tr></table></div></div>';
-  h += '<div class="card" style="margin-top:14px"><h3>💶 Prix et marge</h3><div class="grid g4">' + f('marge', '🎯 Marge cible', '%') + f('adr', '☢️ Supplément ADR facturé', '€') + f('urgence', '⚡ Supplément urgence', '€') + f('franchise', '⏱️ Attente incluse', 'min') + f('attente', '⏱️ Attente facturée', '€ / 15 min') + f('delegMarge', '🤝 Zoé envoie seule si marge ≥', '%') + f('delegMax', '🤝 … et prix ≤', '€', 50) + '</div>' +
-    '<p class="note">Coût d’une course = km × coût au km + durée × (chauffeur + véhicule) + ADR + part de structure. Prix plancher = coût. Prix conseillé = coût ÷ (1 − marge cible). Exemple 190 km en porteur : plancher ' + eur(costOf(190, 'T2').total) + '. Dans l’outil réel, chaque changement est daté et signé.</p></div>';
-  h += waMessagesCard();
+  h += '<div class="card" id="pc-veh" style="margin-top:14px"><div class="row"><h3 style="margin:0">🚚 Coûts par type de véhicule <small class="muted">(fictifs, à valider avec Pascal)</small></h3><span class="sp"></span>' + addBtn('veh', 'Ajouter un coût') + '</div><div class="tscroll"><table><tr><th>Poste</th><th>Unité</th>' + VT.map(function (v) { return '<th>' + v[1] + '</th>'; }).join('') + '<th></th></tr>' +
+    p.vehLines.map(function (l, i) { return '<tr><td>' + inp('vline.' + i + '.lab', l.lab, 220, 'text') + '</td><td><select data-f="vline.' + i + '.kind"><option value="km"' + (l.kind === 'km' ? ' selected' : '') + '>€/km</option><option value="l100"' + (l.kind === 'l100' ? ' selected' : '') + '>L/100 km</option><option value="mois"' + (l.kind === 'mois' ? ' selected' : '') + '>€/mois</option></select></td>' + VT.map(function (v) { return '<td>' + inp('cout.veh.' + v[0] + '.' + l.k, p.veh[v[0]][l.k] || 0, 80) + '</td>'; }).join('') + '<td>' + rowBtns('veh', i) + '</td></tr>'; }).join('') +
+    '<tr class="tot"><th colspan="2">= Coût au km roulé</th>' + VT.map(function (v) { return '<th>' + num(vehKm(v[0]), 3) + ' €/km</th>'; }).join('') + '<th></th></tr><tr class="tot"><th colspan="2">= Coût véhicule à l’heure</th>' + VT.map(function (v) { return '<th>' + num(vehH(v[0]), 2) + ' €/h <small>(' + eur(vehFixeMois(v[0])) + '/mois)</small></th>'; }).join('') + '<th></th></tr></table></div>' +
+    '<div class="alert o">⚖️ <span><b>Taxe à l’essieu</b> : seulement pour les camions de 12 tonnes et plus. Les utilitaires de moins de 3,5 t ne sont pas concernés.</span></div></div>';
+  h += '<div class="grid g2" style="margin-top:14px"><div class="card" id="pc-drv"><div class="row"><h3 style="margin:0">👤 Chauffeur</h3><span class="sp"></span>' + addBtn('drv', 'Ajouter un coût') + '</div><table>' +
+    p.drvLines.map(function (l, i) { return '<tr><td>' + inp('dline.' + i + '.lab', l.lab, 200, 'text') + '</td><td>' + inp('dline.' + i + '.val', l.val, 70) + ' <select data-f="dline.' + i + '.unit"><option' + (l.unit === '€/h' ? ' selected' : '') + '>€/h</option><option' + (l.unit === '€/jour' ? ' selected' : '') + '>€/jour</option></select></td><td>' + rowBtns('drv', i) + '</td></tr>'; }).join('') +
+    '<tr class="tot"><th>= Chauffeur à l’heure</th><th>' + num(drvH(), 2) + ' €/h</th><th></th></tr></table>' +
+    '<h3 style="margin-top:14px">🛣️ Course</h3><div class="pgrid">' + f('gasoil', '⛽ Gazole du jour', '€/L') + f('gasoilRef', '⛽ Gazole de référence', '€/L') + f('partCarb', '⛽ Part du carburant', '%') + f('vitesse', '🛣️ Vitesse moyenne', 'km/h') + f('manut', '📦 Chargement + livraison', 'h') + f('adrCout', '☢️ Coût ADR', '€/course') + f('heuresMois', '📅 Heures d’un véhicule', 'h/mois') + '</div></div>' +
+    '<div class="card" id="pc-str"><div class="row"><h3 style="margin:0">🏢 Frais de structure</h3><span class="sp"></span>' + addBtn('str', 'Ajouter un poste') + '</div><table>' +
+    p.structLines.map(function (l, i) { return '<tr><td>' + inp('sline.' + i + '.lab', l.lab, 250, 'text') + '</td><td>' + inp('sline.' + i + '.val', l.val, 80) + ' <small>€/mois</small></td><td>' + rowBtns('str', i) + '</td></tr>'; }).join('') +
+    '<tr><td>Courses par mois</td><td>' + inp('param.coursesMois', p.coursesMois, 80) + '</td><td></td></tr><tr class="tot"><th>= Part par course</th><th>' + eur(structCourse()) + ' <small>(' + eur(structMois()) + '/mois)</small></th><th></th></tr></table></div></div>';
+  var PX = [['marge', '🎯 Marge cible', '%'], ['adr', '☢️ Supplément ADR facturé', '€'], ['urgence', '⚡ Supplément urgence', '€'], ['franchise', '⏱️ Attente incluse', 'min'], ['attente', '⏱️ Attente facturée', '€ / 15 min'], ['delegMarge', '🤝 Zoé envoie seule si marge ≥', '%'], ['delegMax', '🤝 … et prix ≤', '€']];
+  h += '<div class="card" id="pc-prix" style="margin-top:14px"><div class="row"><h3 style="margin:0">💶 Prix et marge</h3><span class="sp"></span>' + addBtn('supp', 'Ajouter un supplément') + '</div><table>' +
+    PX.map(function (x) { return '<tr><td>' + x[1] + '</td><td>' + inp('param.' + x[0], p[x[0]], 80) + ' <small>' + x[2] + '</small></td><td>' + rowBtns('px', x[0], false) + '</td></tr>'; }).join('') +
+    p.extraSupp.map(function (x, i) { return '<tr><td>' + inp('xsup.' + i + '.lab', x.lab, 220, 'text') + '</td><td>' + inp('xsup.' + i + '.val', x.val, 80) + ' <small>€</small></td><td>' + rowBtns('supp', i) + '</td></tr>'; }).join('') +
+    '</table><p class="note">Coût d’une course = km × coût au km + durée × (chauffeur + véhicule) + ADR + part de structure. Prix plancher = coût. Prix conseillé = coût ÷ (1 − marge). Exemple 190 km en porteur : plancher ' + eur(costOf(190, 'T2').total) + '.</p></div>';
+  h += '<div class="card" id="pc-wa" style="margin-top:14px"><div class="row"><h3 style="margin:0">💬 Messages WhatsApp Business de Pascal</h3><span class="sp"></span>' + addBtn('wa', 'Ajouter un message') + '</div><p class="muted">Gratuit, dans l’appli WhatsApp Business, sur le numéro actuel de Pascal. Champs possibles dans le texte : {contact} {vehicule} {marchandise} {depart} {arrivee} {quand} {prix} {lien}.</p><div class="grid g2">' +
+    S.waMsgs.map(function (m, i) { return '<div class="wam"><div class="row">' + inp('wam.' + i + '.lab', m.lab, 250, 'text') + '<span class="sp"></span>' + rowBtns('wa', i, ['accuse', 'offre'].indexOf(m.k) < 0) + '</div><textarea data-f="wam.' + i + '.txt" rows="6">' + esc(m.txt) + '</textarea><small class="muted">' + esc(m.help || '') + '</small></div>'; }).join('') + '</div></div>';
   return h;
 }
-
 
 /* ----- File d'attente : aucune demande oubliée ----- */
 function isPending(r) { return r.st === 'nouvelle' || r.st === 'pdf' || r.st === 'lu'; }
@@ -827,12 +891,12 @@ function waPasteCard() {
 }
 function waOfferModal(r) {
   var cl = CLIENTS[r.cli], vlab = { T1: 'Fourgon 12 m³', T2: 'Porteur 20 m³ avec hayon', FR: 'Frigorifique 20 m³' };
-  var txt = WA_TXT.offre.replace('{contact}', cl.contact).replace('{vehicule}', vlab[r.veh]).replace('{marchandise}', r.goods).replace('{depart}', r.from).replace('{arrivee}', r.to).replace('{quand}', r.when).replace('{prix}', eur(r.price)).replace('{lien}', 'best-express.fr/d/' + r.id.toLowerCase());
+  var txt = waTxt('offre').replace('{contact}', cl.contact).replace('{vehicule}', vlab[r.veh]).replace('{marchandise}', r.goods).replace('{depart}', r.from).replace('{arrivee}', r.to).replace('{quand}', r.when).replace('{prix}', eur(r.price)).replace('{lien}', 'best-express.fr/d/' + r.id.toLowerCase());
   var num = '33' + TEL[r.cli].replace(/\s/g, '').slice(1);
   return '<h3>💬 Retour dans la conversation de ' + cl.contact + '</h3><p class="muted" style="margin-top:0">Le bouton ouvre WhatsApp sur la conversation déjà ouverte avec ce client (lien wa.me + numéro reconnu), le message est déjà écrit. Pascal n’a plus qu’à appuyer sur Envoyer.</p>' +
     '<div class="wachat"><div class="wah">👤 ' + cl.contact + ' · ' + cliNom(r.cli) + '<br><small>' + TEL[r.cli] + '</small></div>' +
     (r.text ? '<div class="b in">' + esc(r.text) + '<small>' + r.at + '</small></div>' : '') +
-    (r.canal === 'WhatsApp' ? '<div class="b out auto">' + esc(WA_TXT.accuse) + '<small>' + r.at + ' · automatique</small></div>' : '') +
+    (r.canal === 'WhatsApp' ? '<div class="b out auto">' + esc(waTxt('accuse')) + '<small>' + r.at + ' · automatique</small></div>' : '') +
     '<div class="b out draft">' + esc(txt) + '<small>brouillon prêt · à envoyer</small></div></div>' +
     '<p style="font-size:12px;color:var(--gris)">Lien utilisé : wa.me/' + num + '?text=… (numéro fictif)</p>' +
     '<div class="row"><span class="sp"></span><button class="btn" data-a="closemodal">Annuler</button><button class="btn p" data-a="propose" data-id="' + r.id + '">➤ Envoyer dans WhatsApp</button></div>';
@@ -884,6 +948,50 @@ function tourPanel() {
   return '<div class="tour"><div class="row"><small>Démo guidée · ' + (i + 1) + '/' + TOUR.length + '</small><span class="sp"></span><button class="x" data-a="tourend">✕</button></div><div class="tdots">' + TOUR.map(function (x, j) { return '<span class="' + (j <= i ? 'on' : '') + '"></span>'; }).join('') + '</div>' +
     '<b>' + t[0] + ' ' + t[1] + '</b><p>' + t[2] + '</p><div class="row">' + (i ? '<button class="btn s" data-a="tourgo" data-i="' + (i - 1) + '">‹ Précédent</button>' : '') + '<span class="sp"></span>' + (i < TOUR.length - 1 ? '<button class="btn s p" data-a="tourgo" data-i="' + (i + 1) + '">Suivant ›</button>' : '<button class="btn s p" data-a="tourend">Terminer</button>') + '</div></div>';
 }
+
+
+/* ----- Paramètres : ajouter, dupliquer, supprimer ----- */
+function uid(p) { return p + Date.now().toString(36).slice(-5); }
+function paramAdd(kind, from) {
+  var p = S.params;
+  if (kind === 'cli') { var src = CLIENTS[from] || CLIENTS[Object.keys(CLIENTS)[0]], k = uid('c'); CLIENTS[k] = { nom: from ? src.nom + ' (copie)' : 'Nouveau client', contact: from ? src.contact : 'Contact', ekm: src.ekm, mini: src.mini, gaz: false }; TEL[k] = '06 00 00 00 00'; S.gaz[k] = false; S.clients = CLIENTS; commit('Client ajouté : complétez sa grille'); return; }
+  if (kind === 'veh') { var l = from != null ? p.vehLines[from] : { lab: 'Nouveau coût', kind: 'mois' }, k2 = uid('v'); p.vehLines.splice(from != null ? Number(from) + 1 : p.vehLines.length, 0, { k: k2, lab: from != null ? l.lab + ' (copie)' : l.lab, unit: l.unit, kind: l.kind }); ['T1', 'T2', 'FR'].forEach(function (t) { p.veh[t][k2] = from != null ? p.veh[t][l.k] || 0 : 0; }); commit('Coût ajouté'); return; }
+  var M = { drv: ['drvLines', { lab: 'Nouveau coût chauffeur', val: 0, unit: '€/h' }], str: ['structLines', { lab: 'Nouveau poste', val: 0 }], supp: ['extraSupp', { lab: 'Nouveau supplément (ex. hayon, week-end)', val: 0 }], wa: ['waMsgs', { lab: 'Nouveau message', txt: 'Bonjour {contact}, …', help: 'Réponse rapide à créer aussi dans WhatsApp Business.' }] }[kind];
+  if (!M) return;
+  var arr = kind === 'wa' ? S.waMsgs : p[M[0]], base = from != null ? JSON.parse(JSON.stringify(arr[from])) : M[1];
+  base.k = uid('x'); if (from != null) base.lab = base.lab + ' (copie)';
+  arr.splice(from != null ? Number(from) + 1 : arr.length, 0, base); commit('Élément ajouté : modifiez-le directement');
+}
+function paramDel(kind, i) {
+  var p = S.params;
+  if (kind === 'cli') { CLIENTS[i].archived = true; commit(CLIENTS[i].nom + ' archivé (son historique est conservé)'); return; }
+  var arr = { veh: p.vehLines, drv: p.drvLines, str: p.structLines, supp: p.extraSupp, wa: S.waMsgs }[kind]; if (!arr) return;
+  var lab = arr[i].lab; arr.splice(Number(i), 1); commit('Supprimé : ' + lab + ' · calculs refaits');
+}
+function slotModal(drv, hr) {
+  var o = function (obj, lab, sel) { return Object.keys(obj).map(function (k) { return '<option value="' + k + '"' + (k === sel ? ' selected' : '') + '>' + lab(k) + '</option>'; }).join(''); };
+  var hs = ''; for (var t = 5; t <= 19; t += 0.5) hs += '<option value="' + t + '"' + (t === Number(hr) ? ' selected' : '') + '>' + hh(t) + '</option>';
+  ui.modal = '<h3>＋ Créer un créneau · mercredi 16 décembre</h3><div class="grid g2 slotf">' +
+    '<label>🏢 Client<select id="sl-cli">' + o(CLIENTS, function (k) { return CLIENTS[k].nom; }) + '</select></label><label>📦 Marchandise<input id="sl-goods" value="4 palettes"></label>' +
+    '<label>⬆ Chargement<input id="sl-from" value="Rouen, port"></label><label>⬇ Livraison<input id="sl-to" value="Évreux, ZI n°2"></label>' +
+    '<label>🕒 Heure de chargement<select id="sl-h">' + hs + '</select></label><label>🛣️ Km (aller + retour)<input id="sl-km" type="number" value="123"></label>' +
+    '<label>👤 Livreur<select id="sl-drv"><option value="">à choisir</option>' + o(DRIVERS, function (k) { return DRIVERS[k].nom; }, drv) + '</select></label><label>🚚 Véhicule<select id="sl-veh"><option value="">à choisir</option>' + o(VEH, function (k) { return VEH[k].nom + ' · ' + VEH[k].immat; }) + '</select></label>' +
+    '<label>Type<select id="sl-need"><option value="T2">Porteur 20 m³</option><option value="T1">Fourgon 12 m³</option><option value="FR">Frigorifique</option></select></label><label>💶 Prix HT (vide = grille du client)<input id="sl-price" type="number" placeholder="grille"></label></div>' +
+    '<div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn" data-a="closemodal">Annuler</button><button class="btn p" data-a="slotsave">Créer le créneau</button></div>';
+  render();
+}
+var DRAG = null;
+document.addEventListener('dragstart', function (e) { var el = e.target.closest && e.target.closest('[data-drag]'); if (!el) return; DRAG = { id: el.dataset.drag, off: e.clientX - el.getBoundingClientRect().left }; e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', DRAG.id); } catch (x) {} });
+document.addEventListener('dragover', function (e) { var b = e.target.closest && e.target.closest('.bar[data-drv]'); if (b && DRAG) { e.preventDefault(); b.classList.add('over'); } });
+document.addEventListener('dragleave', function (e) { var b = e.target.closest && e.target.closest('.bar[data-drv]'); if (b) b.classList.remove('over'); });
+document.addEventListener('drop', function (e) {
+  var b = e.target.closest && e.target.closest('.bar[data-drv]'); if (!b || !DRAG) return; e.preventDefault();
+  var r = b.getBoundingClientRect(), x = e.clientX - r.left - DRAG.off, c = byId(DRAG.id); DRAG = null; if (!c) return;
+  var st = Math.round((H0 + x / r.width * (H1 - H0)) * 4) / 4; c.start = Math.max(H0, Math.min(H1 - 0.5, st));
+  var nd = b.dataset.drv; if (c.sub) c.sub = null; if (c.drv !== nd) { c.drv = nd; }
+  c.why = 'Déplacé par Pascal'; ui.sel = c.id; commit(c.id + ' déplacée : ' + DRIVERS[nd].nom + ' à ' + hh(c.start), { who: 'Pascal', txt: c.id + ' déplacée sur ' + DRIVERS[nd].nom + ', chargement ' + hh(c.start) + '.' });
+});
+document.addEventListener('dblclick', function (e) { var b = e.target.closest && e.target.closest('.bar[data-drv]'); if (!b || e.target.closest('.blk')) return; var r = b.getBoundingClientRect(); slotModal(b.dataset.drv, Math.round((H0 + (e.clientX - r.left) / r.width * (H1 - H0)) * 2) / 2); });
 
 /* ----- Espace client ----- */
 function viewClient(cli, tab) {
@@ -1146,6 +1254,23 @@ var A = {
     commit();
   },
   brief: function () { toast('Point envoyé à Pascal sur WhatsApp (démonstration)'); phoneNotif('🧭 Le point de Zoé', 'Demandes, marges, factures, parc : tout est résumé. Touchez pour lire.'); },
+  scrollto: function (el) { var t = document.getElementById(el.dataset.t); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
+  kpi: function (el) { var K = KPI[el.dataset.k]; if (!K[4]) { go(el.dataset.k === 'demandes' ? '#/exploitation/demandes' : '#/exploitation/facturation'); return; } ui.modal = '<h3>' + K[0] + ' ' + K[1] + ' · ' + K[3]() + '</h3>' + coursesTable(K[4]()) + '<div class="row" style="margin-top:10px"><span class="sp"></span><button class="btn" data-a="closemodal">Fermer</button></div>'; render(); },
+  kpidel: function (el) { S.kpis = S.kpis.filter(function (k) { return k !== el.dataset.k; }); commit('Indicateur retiré'); },
+  kpiaddm: function () { var L = Object.keys(KPI).filter(function (k) { return S.kpis.indexOf(k) < 0; }); ui.modal = '<h3>＋ Ajouter un indicateur à l’accueil</h3>' + (L.length ? L.map(function (k) { return '<div class="bi"><span style="font-size:20px">' + KPI[k][0] + '</span><div><b>' + KPI[k][1] + '</b><br><small>Aujourd’hui : ' + KPI[k][3]() + '</small></div><button class="btn s p" data-a="kpiadd" data-k="' + k + '">Ajouter</button></div>'; }).join('') : '<p class="muted">Tous les indicateurs sont déjà affichés.</p>') + '<div class="row" style="margin-top:10px"><span class="sp"></span><button class="btn" data-a="closemodal">Fermer</button></div>'; render(); },
+  kpiadd: function (el) { S.kpis.push(el.dataset.k); ui.modal = ''; commit('Indicateur ajouté à l’accueil'); },
+  rentdet: function (el) { ui.modal = rentModal(el.dataset.k); render(); },
+  per: function (el) { var r = el.dataset.r.split('-'); ui.p0 = '2026-12-' + (r[0] < 10 ? '0' : '') + r[0]; ui.p1 = '2026-12-' + (r[1] < 10 ? '0' : '') + r[1]; render(); },
+  padd: function (el) { paramAdd(el.dataset.kind, null); },
+  pdup: function (el) { paramAdd(el.dataset.kind, el.dataset.i); },
+  pdel: function (el) { paramDel(el.dataset.kind, el.dataset.i); },
+  cliback: function (el) { CLIENTS[el.dataset.k].archived = false; commit('Client restauré'); },
+  slotnew: function (el) { slotModal(el.dataset.drv || '', el.dataset.h || 9); },
+  slotsave: function () {
+    var g = function (id) { return document.getElementById(id).value; }, cli = g('sl-cli'), km = Number(g('sl-km')) || 120;
+    var c = { id: cli.toUpperCase() + '-N' + (S.courses.length + 1), cli: cli, from: g('sl-from'), to: g('sl-to'), goods: g('sl-goods'), need: g('sl-need'), km: km, price: Number(g('sl-price')) || Math.round(gridPrice(cli, km).total), docs: {}, wait: 0, waitLog: [], reserve: '', bill: null, date: TOMORROW, st: 'confirmee', plan: true, start: Number(g('sl-h')), dur: Math.max(1.5, Math.round((km / 65 + 1) * 4) / 4), drv: g('sl-drv') || null, veh: g('sl-veh') || null, why: 'Créneau créé par Pascal' };
+    S.courses.push(c); ui.modal = ''; ui.sel = c.id; commit('Créneau créé : ' + c.id + ' à ' + hh(c.start), { who: 'Pascal', txt: 'Nouveau créneau ' + c.id + ' (' + cliNom(cli) + ') à ' + hh(c.start) + '.' });
+  },
   pres: function () { PREF.pres = !PREF.pres; savePref(); render(); },
   bell: function () { ui.bell = !ui.bell; render(); },
   mback: function () { ui.chiffrage = null; render(); },
@@ -1268,6 +1393,14 @@ document.addEventListener('click', function (e) {
 document.addEventListener('change', function (e) {
   var el = e.target, f = el.dataset && el.dataset.f; if (!f) return;
   if (f.indexOf('arch.') === 0) { ui.arch = ui.arch || { cli: '', mois: '', q: '' }; ui.arch[f.slice(5)] = el.value; render(); return; }
+  if (/^(cli|vline|dline|sline|xsup|wam)\./.test(f)) {
+    var P = f.split('.'), val = el.type === 'number' ? Number(el.value) : el.value, o2;
+    if (P[0] === 'cli') { CLIENTS[P[1]][P[2]] = val; S.clients = CLIENTS; commit('Grille mise à jour'); return; }
+    o2 = { vline: S.params.vehLines, dline: S.params.drvLines, sline: S.params.structLines, xsup: S.params.extraSupp, wam: S.waMsgs }[P[0]][Number(P[1])];
+    o2[P[2]] = val; if (P[0] === 'vline' && P[2] === 'kind') o2.unit = { km: '€/km', l100: 'L/100 km', mois: '€/mois' }[val];
+    commit(P[0] === 'wam' ? 'Message enregistré' : 'Paramètre mis à jour, calculs refaits'); return;
+  }
+  if (f.indexOf('per.') === 0) { ui[f.slice(4)] = el.value; render(); return; }
   if (f === 'space') { go({ exploitation: '#/exploitation/jour', client: '#/client/' + (route().space === 'client' && route().a ? route().a : 'na') + '/suivi', livreur: '#/livreur/mehdi', demo: '#/demo' }[el.value]); return; }
   if (f === 'view') { PREF.view = el.value; savePref(); render(); return; }
   if (f === 'persona') { PREF.persona = el.value; ui.actf = null; savePref(); render(); return; }
