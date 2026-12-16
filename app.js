@@ -571,7 +571,7 @@ function quotePanel(r) {
     '<div class="row" style="margin-top:14px">' + priceStep(r) + '<button class="btn s" data-a="price" data-id="' + r.id + '" data-d="grille">Grille</button><button class="btn s" data-a="price" data-id="' + r.id + '" data-d="conseil">Conseillé</button></div>' +
     '<p style="margin:6px 0 12px;font-weight:700;color:' + (m < 0 ? 'var(--bord)' : 'var(--vert)') + '">Marge ' + eur(m) + ' (' + Math.round(pct) + ' %) · ' + num(r.price / r.km, 2) + ' €/km</p>' +
     '<div class="msg">Bonjour ' + cl.contact + ', voici notre proposition pour ' + esc(r.when.toLowerCase()) + ' :\n🚚 ' + vlab[r.veh] + '\n📦 ' + esc(r.goods) + ' · ' + esc(r.from) + ' → ' + esc(r.to) + '\n💶 ' + eur(r.price) + ' HT, 30 min d’attente incluses\n✅ Pour accepter en un clic : votre lien Best Express\nPascal · Best Express</div>' +
-    '<div class="row" style="margin-top:12px">' + act + '</div></div>';
+    flowSteps(r) + '<div class="row" style="margin-top:8px">' + act + '</div></div>';
 }
 
 /* Planning du soir */
@@ -729,6 +729,46 @@ var BF = [['all', '📋', 'Tout'], ['ctrl', '🔎', 'À contrôler'], ['bloq', '
 function isoOf(d) { var m = String(d || '').match(/(\d{1,2})\/(\d{1,2})/); return m ? '2026-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2) : ''; }
 var BPER = { jour: ['📅 Aujourd’hui', TODAY_ISO, TODAY_ISO], semaine: ['🗓️ Cette semaine', '2026-12-14', '2026-12-20'], mois: ['📆 Ce mois', '2026-12-01', '2026-12-31'], tout: ['∞ Tout', '', ''] };
 function bPeriod() { var k = ui.bper || 'tout'; return k === 'perso' ? [ui.bp0 || '', ui.bp1 || ''] : [BPER[k][1], BPER[k][2]]; }
+function bankModal() {
+  var B = ui.bank, h = '<h3>🏦 Pointer les règlements avec le relevé bancaire</h3>';
+  if (!B) return h + '<p class="muted">Téléchargez le relevé du mois sur le site de la banque (format <b>CSV</b> ou <b>Excel</b>), puis déposez-le ici. L’outil retrouve chaque virement client et le rapproche de sa facture : par le <b>n° de facture</b> dans le libellé, sinon par le <b>client et le montant</b>. Le fichier est lu dans le navigateur, rien n’est envoyé ailleurs.</p>' +
+    '<label class="drop">📄 Choisir le fichier (.csv, .xlsx, .xls)<input type="file" id="bankfile" accept=".csv,.txt,.xlsx,.xls"></label>' +
+    '<div class="row" style="margin-top:10px"><button class="btn" data-a="bankdemo">Essayer avec un relevé d’exemple</button><span class="sp"></span><button class="btn" data-a="closemodal">Fermer</button></div>' +
+    '<p class="note">💡 Pour que tout se rapproche seul : la facture demande au client d’indiquer « Facture n° … » dans le libellé de son virement.</p>';
+  var ok = B.filter(function (x) { return x.conf === 'sur'; }).length, chk = B.filter(function (x) { return x.on && x.inv; }).length;
+  return h + '<p><b>' + B.length + ' lignes lues</b> · <span class="pill st-vert">✅ ' + ok + ' rapprochées</span> <span class="pill st-or">❓ ' + B.filter(function (x) { return x.conf === 'doute'; }).length + ' à vérifier</span> <span class="pill st-gris">' + B.filter(function (x) { return !x.inv; }).length + ' sans facture</span></p>' +
+    '<div class="tscroll" style="max-height:52vh"><table class="sheet"><tr><th></th><th>📅 Date</th><th>Libellé du virement</th><th>💶 Montant</th><th>🧾 Facture trouvée</th><th>Comment</th></tr>' +
+    B.map(function (x, i) { return '<tr class="' + (x.on ? 'selr' : '') + '"><td>' + (x.inv ? '<input type="checkbox" data-f="bkchk" data-i="' + i + '"' + (x.on ? ' checked' : '') + '>' : '') + '</td><td>' + esc(x.date) + '</td><td><small>' + esc(x.lib) + '</small></td><td style="text-align:right;font-weight:700">' + eur(x.amt, 1) + '</td><td>' + (x.inv ? '<b>' + x.inv + '</b><br><small>' + cliNom(invByN(x.inv).cli) + ' · ' + eur(invByN(x.inv).ht * 1.2, 1) + ' TTC</small>' : '<span class="muted">—</span>') + '</td><td>' + (x.conf === 'sur' ? '<span class="pill st-vert">✅ ' + esc(x.why) + '</span>' : x.conf === 'doute' ? '<span class="pill st-or">❓ ' + esc(x.why) + '</span>' : '<small class="muted">' + esc(x.why) + '</small>') + '</td></tr>'; }).join('') + '</table></div>' +
+    '<div class="row" style="margin-top:12px"><button class="btn" data-a="bankreset">↩️ Autre fichier</button><span class="sp"></span><button class="btn" data-a="closemodal">Annuler</button><button class="btn p" data-a="bankapply"' + (chk ? '' : ' disabled') + '>💰 Pointer les ' + chk + ' règlement' + (chk > 1 ? 's' : '') + ' cochés</button></div>';
+}
+function bankParse(text) {
+  var lines = text.replace(/\r/g, '').split('\n').filter(function (l) { return l.trim(); }); if (!lines.length) return [];
+  var sep = (lines[0].match(/;/g) || []).length >= (lines[0].match(/,/g) || []).length ? ';' : (lines[0].indexOf('\t') >= 0 ? '\t' : ',');
+  var split = function (l) { var out = [], cur = '', q = false; for (var i = 0; i < l.length; i++) { var ch = l[i]; if (ch === '"') q = !q; else if (ch === sep && !q) { out.push(cur); cur = ''; } else cur += ch; } out.push(cur); return out.map(function (x) { return x.trim(); }); };
+  var head = split(lines[0]).map(function (x) { return x.toLowerCase(); }), fi = function (re) { for (var i = 0; i < head.length; i++) if (re.test(head[i])) return i; return -1; };
+  var iD = fi(/date/), iL = fi(/libell|label|descr|intitul|objet|motif/), iC = fi(/cr[ée]dit|montant|amount|somme/), start = 1;
+  if (iD < 0 && iL < 0 && iC < 0) { iD = 0; iL = 1; iC = head.length - 1; start = 0; }
+  var num2 = function (v) { v = String(v || '').replace(/[€\s ]/g, ''); if (/,\d{1,2}$/.test(v)) v = v.replace(/\./g, '').replace(',', '.'); else v = v.replace(/,/g, ''); return Number(v) || 0; };
+  return lines.slice(start).map(function (l) { var c = split(l); return { date: c[iD] || '', lib: c[iL] || c.join(' '), amt: num2(c[iC]) }; }).filter(function (x) { return x.amt > 0; });
+}
+function bankMatch(rows) {
+  var open = S.invoices.filter(function (i) { return i.st !== 'payee'; }), used = {};
+  return rows.map(function (x) {
+    var low = x.lib.toLowerCase(), byN = open.filter(function (i) { return !used[i.n] && low.indexOf(i.n.toLowerCase()) >= 0; })[0];
+    var amt = open.filter(function (i) { return !used[i.n] && Math.abs(i.ht * 1.2 - x.amt) < 1; });
+    var byCli = amt.filter(function (i) { var w = CLIENTS[i.cli].nom.toLowerCase().split(' '); return w.some(function (m) { return m.length > 3 && low.indexOf(m) >= 0; }); })[0];
+    var m = byN ? [byN, 'sur', 'n° de facture dans le libellé'] : byCli ? [byCli, 'sur', 'client et montant identiques'] : amt.length === 1 ? [amt[0], 'doute', 'même montant, client non cité'] : [null, '', amt.length > 1 ? 'plusieurs factures du même montant' : 'aucune facture ouverte à ce montant'];
+    if (m[0]) used[m[0].n] = 1;
+    return { date: x.date, lib: x.lib, amt: x.amt, inv: m[0] ? m[0].n : null, conf: m[1], why: m[2], on: m[1] === 'sur' };
+  });
+}
+function bankDemoRows() {
+  var open = S.invoices.filter(function (i) { return i.st !== 'payee'; }), R = [];
+  open.forEach(function (i, k) { var t = (i.ht * 1.2).toFixed(2).replace('.', ','), nom = CLIENTS[i.cli].nom.toUpperCase();
+    R.push(['0' + (2 + k) + '/12/2026', k % 3 === 0 ? 'VIR SEPA ' + nom + ' FACTURE ' + i.n : k % 3 === 1 ? 'VIR ' + nom + ' REGLEMENT NOV' : 'VIREMENT RECU REF 88' + k + '1203', t]); });
+  R.push(['05/12/2026', 'FRAIS TENUE DE COMPTE', '-12,50'], ['08/12/2026', 'VIR CLIENT DIVERS ACOMPTE', '250,00']);
+  return 'Date;Libellé;Montant\n' + R.map(function (r) { return r.join(';'); }).join('\n');
+}
 function SEL() { return ui.bsel || (ui.bsel = {}); }
 var STEPS = [['a_controler', '🔎 À contrôler'], ['bloquee', '🚧 Bloquée'], ['prete', '🧾 Prête à facturer'], ['facturer', '📄 Facturer (une facture par client)'], ['payee', '💰 Règlement reçu (pointer)'], ['relance', '📨 Envoyer la relance'], ['emise', '↩️ Annuler le pointage']];
 function bulkBar(L) {
@@ -777,7 +817,7 @@ function exBilling() {
   var h = '<div class="card row bperb" style="margin-bottom:12px;padding:10px 14px">📅 <b>Période</b>' + Object.keys(BPER).map(function (k) { return '<button class="bf' + (bk === k ? ' on' : '') + '" data-a="bper" data-k="' + k + '">' + BPER[k][0] + '</button>'; }).join('') +
     '<span class="muted">ou du</span><input type="date" class="inp" data-f="bp.bp0" value="' + (PR0[0] || '') + '"><span class="muted">au</span><input type="date" class="inp" data-f="bp.bp1" value="' + (PR0[1] || '') + '"></div>';
   h += '<div class="bfil">' + BF.map(function (b) { var n = R.filter(function (r) { return inF(r, b[0]); }).length; return '<button class="bf' + (F === b[0] ? ' on' : '') + '" data-a="billf" data-k="' + b[0] + '">' + b[1] + ' ' + b[2] + ' <span>' + n + '</span></button>'; }).join('') +
-    '<span class="sp"></span><div class="seg"><button class="' + (V === 'liste' ? 'on' : '') + '" data-a="billv" data-k="liste">☰ Liste</button><button class="' + (V === 'cartes' ? 'on' : '') + '" data-a="billv" data-k="cartes">▦ Cartes</button></div></div>';
+    '<span class="sp"></span><button class="btn s" data-a="bankm">🏦 Importer le relevé bancaire</button><div class="seg"><button class="' + (V === 'liste' ? 'on' : '') + '" data-a="billv" data-k="liste">☰ Liste</button><button class="' + (V === 'cartes' ? 'on' : '') + '" data-a="billv" data-k="cartes">▦ Cartes</button></div></div>';
   if (V === 'cartes') return h + exBillingCards(F);
   ui.bvis = null;
   var L = R.filter(function (r) { return inF(r, F) && (!ui.bcli || r.cli === ui.bcli) && (!ui.bq || (r.ref + ' ' + r.lib + ' ' + cliNom(r.cli) + ' ' + r.info).toLowerCase().indexOf(ui.bq.toLowerCase()) >= 0); });
@@ -1185,6 +1225,10 @@ function pickupCard() {
   return '<div class="card" style="margin:12px 0;border:2px solid var(--ciel)"><h3 style="margin-top:0">📦 Enlèvements à faire aujourd’hui · marchandise qui dort au dépôt cette nuit</h3><table><tr><th>Course</th><th>⬆ Chargement</th><th>👤 Chauffeur</th><th>Pourquoi</th><th></th></tr>' +
     P.map(function (x) { return '<tr><td><b>' + x.id + '</b><br><small>' + cliNom(x.cli) + ' · ' + esc(x.goods) + '</small></td><td>' + esc(x.from) + '<br><small>retour au dépôt de Grand-Quevilly</small></td><td><select data-f="pick.drv" data-id="' + x.id + '">' + act(DRIVERS).map(function (d) { return '<option value="' + d + '"' + (x.drv === d ? ' selected' : '') + '>' + DRIVERS[d].nom + '</option>'; }).join('') + '</select></td><td><small>★ ' + esc(x.why) + '</small></td><td><button class="btn s g" data-a="pickdone" data-id="' + x.id + '">✓ Chargé, au dépôt</button></td></tr>'; }).join('') + '</table></div>';
 }
+function flowSteps(r) {
+  var st = r.st === 'acceptee' ? 3 : r.st === 'proposee' ? 2 : 1, L = [['💬', 'Envoyer l’offre'], ['✅', 'Le client dit OK → planifier'], ['🗓️', 'Course dans le planning']];
+  return '<div class="flow">' + L.map(function (x, i) { return '<span class="' + (i + 1 < st ? 'done' : i + 1 === st ? 'on' : '') + '">' + (i + 1 < st ? '✓' : x[0]) + ' ' + (i + 1) + '. ' + x[1] + '</span>'; }).join('<i>›</i>') + '</div>';
+}
 function waPasteCard() {
   return '<div class="card wapaste" style="margin-bottom:10px"><h3>📋 Collez ici le message WhatsApp du client</h3><p class="muted" style="margin-top:0">① Dans WhatsApp, appui long sur le message › Copier. ② Collez-le ci-dessous. ③ « Lire et chiffrer » : une demande est créée dans la liste, avec le chiffrage à droite. La zone se vide ensuite, prête pour le message suivant. Seul le dernier échange de chaque client est gardé (pas d’images stockées) : l’historique complet reste dans WhatsApp.</p>' +
     '<div class="clisearch"><label>🏢 ① Choisissez le client</label><div id="wa-pick">' + pickChip() + '</div><div class="search" style="margin-top:6px">' + ic('search') + '<input id="wa-q" autocomplete="off" placeholder="Tapez un nom, une société ou un numéro…"></div><div id="wa-res" class="clires">' + cliResults('') + '</div></div>' +
@@ -1198,6 +1242,14 @@ function cliResults(q) {
   return L.length ? L.map(function (k) { var c = CLIENTS[k]; return '<button class="cr" data-a="pickcli" data-k="' + k + '"><b>' + esc(c.nom) + '</b><small>👤 ' + esc(c.contact) + ' · 📱 ' + (TEL[k] || '') + '</small></button>'; }).join('') : '<div class="muted" style="padding:6px">Aucun client trouvé. Ajoutez-le dans Paramètres › Grilles clients.</div>';
 }
 function pickChip() { var k = ui.waCli; return k && CLIENTS[k] ? '<span class="pick">✅ ' + esc(CLIENTS[k].nom) + ' · ' + esc(CLIENTS[k].contact) + ' <button data-a="unpick" title="Changer">✕</button></span>' : '<span class="muted">Aucun client choisi</span>'; }
+document.addEventListener('change', function (e) {
+  if (e.target.id !== 'bankfile' || !e.target.files[0]) return;
+  var file = e.target.files[0], done = function (txt) { ui.bank = bankMatch(bankParse(txt)); if (!ui.bank.length) { toast('Aucun virement reçu trouvé dans ce fichier'); ui.bank = null; return; } ui.modal = bankModal(); render(); };
+  if (/\.xlsx?$/i.test(file.name)) {
+    var go2 = function () { var fr = new FileReader(); fr.onload = function () { var wb = XLSX.read(new Uint8Array(fr.result), { type: 'array' }); done(XLSX.utils.sheet_to_csv(wb.Sheets[wb.SheetNames[0]], { FS: ';' })); }; fr.readAsArrayBuffer(file); };
+    if (window.XLSX) go2(); else { var sc = document.createElement('script'); sc.src = 'vendor/xlsx.full.min.js'; sc.onload = go2; sc.onerror = function () { toast('Lecture Excel indisponible : enregistrez le fichier en CSV'); }; document.head.appendChild(sc); }
+  } else { var fr2 = new FileReader(); fr2.onload = function () { done(fr2.result); }; fr2.readAsText(file, 'utf-8'); }
+});
 document.addEventListener('keydown', function (e) {
   if (route().space === 'film' && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) {
     if (e.key === ' ') { e.preventDefault(); A.fpause(); return; }
@@ -1232,6 +1284,7 @@ function mobileQuotes() {
   }).join('');
 }
 function mobileQuote(r) {
+  var C0 = !r.kmManual && r.canal === 'WhatsApp' ? circuit(r) : null; if (C0 && C0.km !== r.km) { r.km = C0.km; r.price = null; r.suggest = null; }
   var back = '<button class="mback" data-a="mback">' + ic('back') + ' Cotations</button>';
   if (r.st === 'pdf') return back + '<div class="mcard"><b>📧 ' + cliNom(r.cli) + '</b><div class="msg mail" style="margin:8px 0">' + esc(r.text) + '\n📎 ' + esc(r.pdf) + '</div><button class="btn p wide" data-a="aicheck" data-id="' + r.id + '">🤖 Lire l’ordre avec l’IA</button></div>';
   var p = S.params, k = costOf(r.km, r.veh, { adr: r.adr }), g = gridPrice(r.cli, r.km, { adr: r.adr, urg: r.urg });
@@ -1239,11 +1292,11 @@ function mobileQuote(r) {
   if (r.suggest == null) r.suggest = r.price;
   var m = r.price - k.total, pct = Math.round(m / r.price * 100), w = zoeCan(r, k), rt = learnRatio(r.cli);
   var vlab = { T1: 'Fourgon 12 m³', T2: 'Porteur 20 m³ hayon', FR: 'Frigorifique 20 m³' };
-  var act = (r.st === 'nouvelle' || r.st === 'lu') ? '<button class="btn p wide big" data-a="waoffer" data-id="' + r.id + '">💬 Envoyer l’offre sur WhatsApp</button>' : r.st === 'proposee' ? '<button class="btn wide" data-a="accept" data-id="' + r.id + '">Simuler : le client accepte</button>' : '<div class="pill st-vert" style="display:block;text-align:center;padding:10px">✅ Course ' + esc(r.course || '') + ' créée</div>';
+  var act = (r.st === 'nouvelle' || r.st === 'lu') ? '<button class="btn p wide big" data-a="waoffer" data-id="' + r.id + '">💬 Envoyer l’offre sur WhatsApp</button>' : r.st === 'proposee' ? '<button class="btn p wide big" data-a="accept" data-id="' + r.id + '">✅ Le client a dit OK : planifier</button>' : '<div class="pill st-vert" style="display:block;text-align:center;padding:10px">✅ Course ' + esc(r.course || '') + ' créée</div>';
   return back + '<div class="mq"><div class="row"><b style="font-size:17px">' + cliNom(r.cli) + '</b><span class="sp"></span>' + (isPending(r) ? '<span class="pill chrono ' + chronoCls(r) + '" data-ts="' + r.ts + '">⏱️ ' + chronoTxt(Date.now() - r.ts) + '</span>' : '') + '</div>' +
     (r.text ? '<div class="bub">' + esc(r.text) + '<small>' + r.at + '</small></div>' : '') +
-    '<div class="mfacts"><div>⬆ ' + esc(r.from) + '</div><div>⬇ ' + esc(r.to) + '</div><div>🕒 ' + esc(r.when) + ' · 📦 ' + esc(r.goods) + '</div><div>🚚 <select data-f="req.veh" data-id="' + r.id + '">' + ['T1', 'T2', 'FR'].map(function (v) { return '<option value="' + v + '"' + (r.veh === v ? ' selected' : '') + '>' + vlab[v] + '</option>'; }).join('') + '</select> · ' + r.km + ' km</div></div>' +
-    priceStep(r, true) +
+    '<div class="mfacts"><div>⬆ ' + esc(r.from) + '</div><div>⬇ ' + esc(r.to) + '</div><div>🕒 ' + esc(r.when) + ' · 📦 ' + esc(r.goods) + '</div><div>🚚 <select data-f="req.veh" data-id="' + r.id + '">' + ['T1', 'T2', 'FR'].map(function (v) { return '<option value="' + v + '"' + (r.veh === v ? ' selected' : '') + '>' + vlab[v] + '</option>'; }).join('') + '</select> · ' + r.km + ' km</div><div><label><input type="checkbox" data-f="req.veille" data-id="' + r.id + '"' + (r.veille ? ' checked' : '') + '> 📦 Enlèvement la veille (nuit au dépôt)</label></div></div>' + circuitHtml(r) +
+    priceStep(r, true) + flowSteps(r) +
     '<div class="chips"><span class="' + (m < 0 ? 'bad' : pct < p.marge ? 'mid' : 'ok') + '">Marge ' + eur(m) + ' · ' + pct + ' %</span><span>Plancher ' + eur(k.total) + '</span><span>Grille ' + eur(g.total) + '</span></div>' +
     (rt !== 1 ? '<div class="mlearn">🧠 Pascal corrige ce client de ' + (rt > 1 ? '+' : '') + num((rt - 1) * 100, 1) + ' % en moyenne. ' + (r.price !== learnedPrice(r) ? '<button class="btn s" data-a="price" data-id="' + r.id + '" data-d="appris">Prix appris : ' + eur(learnedPrice(r)) + '</button>' : 'Prix appris appliqué.') + '</div>' : '') +
     '<div class="mrule ' + (w.length ? 'o' : 'g') + '">' + (w.length ? '⏸️ Pascal valide : ' + w.join(', ') : '✅ Zoé peut l’envoyer seule si besoin') + '</div>' +
@@ -1599,6 +1652,10 @@ var A = {
   bsort: function (el) { ui.bsort = ui.bsort === el.dataset.k ? '-' + el.dataset.k : el.dataset.k; render(); },
   ordok: function (el) { var c = byId(el.dataset.id); c.prov = false; commit('Ordre reçu et lu : ' + c.id + ' confirmée', { who: 'IA', txt: 'Ordre d’affrètement de ' + cliNom(c.cli) + ' reçu par mail et lu : mêmes adresses, même prix (' + eur(c.price) + '). Rattaché à ' + c.id + ', course confirmée. Aucun écart.' }); },
   pickdone: function (el) { var x = (S.pickups || []).filter(function (p) { return p.id === el.dataset.id; })[0]; x.done = true; commit('Marchandise de ' + x.course + ' au dépôt pour la nuit', { who: DRIVERS[x.drv].nom, txt: 'Enlèvement ' + x.id + ' fait : ' + x.goods + ' au dépôt, prêt pour demain matin.' }); },
+  bankm: function () { ui.bank = null; ui.modal = bankModal(); render(); },
+  bankdemo: function () { ui.bank = bankMatch(bankParse(bankDemoRows())); ui.modal = bankModal(); render(); },
+  bankreset: function () { ui.bank = null; ui.modal = bankModal(); render(); },
+  bankapply: function () { var n = 0, tot = 0; (ui.bank || []).forEach(function (x) { if (x.on && x.inv) { var i = invByN(x.inv); if (i && i.st !== 'payee') { i.st = 'payee'; i.paidAt = x.date; n++; tot += x.amt; } } }); ui.bank = null; ui.modal = ''; commit(n + ' règlement' + (n > 1 ? 's' : '') + ' pointé' + (n > 1 ? 's' : '') + ' depuis le relevé (' + eur(tot) + ')', { who: 'Zoé', txt: 'Relevé bancaire importé : ' + n + ' facture(s) passée(s) en payée(s), ' + eur(tot) + ' TTC.' }); },
   levdet: function (el) { ui.modal = leverModal(el.dataset.k); render(); },
   rentdet: function (el) { ui.modal = rentModal(el.dataset.k); render(); },
   per: function (el) { var r = el.dataset.r.split('-'); ui.p0 = '2026-12-' + (r[0] < 10 ? '0' : '') + r[0]; ui.p1 = '2026-12-' + (r[1] < 10 ? '0' : '') + r[1]; render(); },
@@ -1776,6 +1833,7 @@ document.addEventListener('change', function (e) {
   if (f === 'rprice') { var rq = reqById(el.dataset.id); rq.price = Math.max(0, Math.round(Number(el.value) || 0)); commit(); return; }
   if (f.indexOf('bp.') === 0) { if (ui.bper !== 'perso') { var P0 = bPeriod(); ui.bp0 = P0[0]; ui.bp1 = P0[1]; } ui[f.slice(3)] = el.value; ui.bper = 'perso'; ui.bsel = {}; render(); return; }
   if (f === 'fauto') { ui.fplay = el.checked; render(); return; }
+  if (f === 'bkchk') { ui.bank[Number(el.dataset.i)].on = el.checked; ui.modal = bankModal(); render(); return; }
   if (f === 'bsel') { SEL()[el.dataset.k] = el.checked; render(); return; }
   if (f === 'bselall') { (ui.bvis || []).forEach(function (k) { SEL()[k] = el.checked; }); render(); return; }
   if (f === 'bcli') { ui.bcli = el.value; render(); return; }
