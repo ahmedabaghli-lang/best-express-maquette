@@ -5,7 +5,7 @@
 (function () {
 'use strict';
 
-var KEY = 'bx-maquette-v4';
+var KEY = 'bx-maquette-v5';
 var EMBED = /embed=1/.test(location.search);
 var bc = ('BroadcastChannel' in window) ? new BroadcastChannel('bx-maquette') : null;
 var TODAY = '15/12', TOMORROW = '16/12', TODAY_ISO = '2026-12-15';
@@ -53,6 +53,7 @@ var DRIVERS, VEH;
 function defaultParams() {
   return {
     gasoil: 1.75, gasoilRef: 1.55, partCarb: 30, vitesse: 65, manut: 1, marge: 20,
+    delegMarge: 15, delegMax: 800,
     adr: 40, adrCout: 30, urgence: 30, franchise: 30, attente: 10,
     salaire: 26, fraisJour: 15, heuresMois: 170, coursesMois: 290,
     veh: {
@@ -71,6 +72,51 @@ function structCourse() { return structMois() / S.params.coursesMois; }
 function drvH() { return S.params.salaire + S.params.fraisJour / 10; }
 
 /* ---------- Archives de novembre (fictives) ---------- */
+function priceSeed() {
+  var L = [['na', '02/12', 310, 340], ['na', '04/12', 280, 300], ['na', '08/12', 420, 450], ['na', '10/12', 365, 365], ['na', '11/12', 250, 270],
+    ['sf', '01/12', 330, 330], ['sf', '03/12', 345, 345], ['sf', '07/12', 520, 510], ['sf', '09/12', 335, 335],
+    ['rl', '02/12', 380, 380], ['rl', '09/12', 395, 395], ['tn', '03/12', 360, 360], ['tn', '08/12', 410, 410], ['pm', '04/12', 455, 455], ['cv', '10/12', 430, 440]];
+  return L.map(function (l) { return { cli: l[0], at: l[1], suggest: l[2], final: l[3], who: 'Pascal' }; });
+}
+function priceHist(cli) { return (S.priceLog || []).filter(function (x) { return x.cli === cli; }); }
+function learnRatio(cli) { var H = priceHist(cli); if (H.length < 3) return 1; return H.reduce(function (a, x) { return a + x.final / x.suggest; }, 0) / H.length; }
+function learnedPrice(r) { var g = gridPrice(r.cli, r.km, { adr: r.adr, urg: r.urg }).total; return Math.round(g * learnRatio(r.cli) / 5) * 5; }
+function zoeCan(r, k) {
+  var p = S.params, pct = (r.price - k.total) / r.price * 100, H = priceHist(r.cli), why = [];
+  if (pct < p.delegMarge) why.push('marge sous ' + p.delegMarge + ' %');
+  if (r.price > p.delegMax) why.push('montant au-dessus de ' + eur(p.delegMax));
+  if (H.length < 3) why.push('client peu connu');
+  if (r.adr) why.push('course ADR (Pascal seul certifié)');
+  return why;
+}
+function learnBlock(r) {
+  var H = priceHist(r.cli), ok = H.filter(function (x) { return x.final === x.suggest; }).length, rt = learnRatio(r.cli);
+  if (!H.length) return '<div class="alert b">🧠 <span>Premier devis pour ce client : l’outil apprendra des choix de Pascal.</span></div>';
+  return '<div class="alert b" style="display:block">🧠 <b>Ce que l’outil a appris de Pascal pour ce client</b> · ' + H.length + ' devis : ' + ok + ' validés tels quels, ' + (H.length - ok) + ' corrigés' + (rt !== 1 ? ' (en moyenne ' + (rt > 1 ? '+' : '') + num((rt - 1) * 100, 1) + ' %)' : '') + '.<br>' +
+    '<small>' + H.slice(-5).map(function (x) { return x.at + ' : ' + eur(x.suggest) + (x.final === x.suggest ? ' ✅' : ' → ' + eur(x.final) + ' ✏️'); }).join(' · ') + '</small>' +
+    (rt !== 1 ? '<br>Prix appris pour cette course : <b>' + eur(learnedPrice(r)) + '</b> <button class="btn s" data-a="price" data-id="' + r.id + '" data-d="appris">Appliquer</button>' : '') + '</div>';
+}
+function zoeBrief() {
+  var P = S.requests.filter(isPending), today = S.courses.filter(function (c) { return c.date === TODAY; });
+  var low = today.filter(function (c) { var m = marginOf(c); return m != null && m < 0; });
+  var bill = S.courses.filter(function (c) { return c.bill === 'bloquee'; }).length, ctl = S.courses.filter(function (c) { return c.bill === 'a_controler'; }).length;
+  var late = S.invoices.filter(function (i) { return i.st !== 'payee' && lateOf(i) > 0; });
+  var parc = parcAlerts().filter(function (a) { return a.lvl === 'r'; });
+  var corr = (S.priceLog || []).filter(function (x) { return x.final !== x.suggest; }).length;
+  var L = [
+    [P.length ? 'r' : 'g', '📲', P.length ? P.length + ' demande(s) sans réponse, la plus ancienne depuis ' + P.reduce(function (a, r) { return Math.max(a, waitMin(r)); }, 0) + ' min' : 'Toutes les demandes ont une réponse'],
+    [low.length ? 'r' : 'g', '💶', low.length ? low.length + ' course(s) du jour sous le prix plancher : ' + low.map(function (c) { return c.id; }).join(', ') : 'Aucune course du jour à perte'],
+    [bill ? 'o' : 'g', '🧾', bill + ' course(s) bloquée(s) avant facture, ' + ctl + ' à contrôler'],
+    [late.length ? 'o' : 'g', '⏰', late.length ? late.length + ' facture(s) en retard de paiement : relances prêtes' : 'Aucune facture en retard'],
+    [parc.length ? 'o' : 'g', '🔧', parc.length ? parc.length + ' échéance(s) parc dépassée(s) : ' + parc.map(function (a) { return a.what + ' ' + a.who; }).join(' ; ') : 'Parc à jour'],
+    ['b', '🧠', corr + ' prix corrigés par Pascal ce mois-ci : l’outil en tient compte dans ses prochaines propositions']];
+  var p = S.params;
+  return '<div class="grid g2" style="margin-bottom:14px"><div class="card"><div class="row"><h3 style="margin:0">🧭 Le point de Zoé pour Pascal</h3><span class="sp"></span><button class="btn s p" data-a="brief">📲 Envoyer le point à Pascal</button></div><p class="muted" style="margin:6px 0 8px">Préparé tout seul par l’outil. Zoé le relit, ajoute un mot et l’envoie.</p>' +
+    L.map(function (l) { return '<div class="alert ' + l[0] + '" style="margin:4px 0">' + l[1] + ' <span>' + esc(l[2]) + '</span></div>'; }).join('') + '</div>' +
+    '<div class="card"><h3>🤝 Quand Pascal est injoignable</h3><p class="muted" style="margin-top:0">Ce que Zoé décide seule, sans l’appeler. Règles réglables dans les Paramètres.</p>' +
+    '<b style="color:var(--vert)">✅ Zoé peut</b><ul style="margin:4px 0 10px"><li>Envoyer un devis si la marge dépasse ' + p.delegMarge + ' %, sous ' + eur(p.delegMax) + ', pour un client connu (prix appris de Pascal)</li><li>Refaire une course régulière au même prix</li><li>Valider le livreur et le camion proposés ★</li><li>Relancer un client, contrôler et facturer</li></ul>' +
+    '<b style="color:var(--bord)">⏸️ Elle attend Pascal pour</b><ul style="margin:4px 0"><li>Un prix sous la règle ou un nouveau client</li><li>Une course ADR (Pascal seul certifié)</li><li>Un litige ou une réserve importante</li></ul></div></div>';
+}
 function archiveHist() {
   var INV = { sf: '2026-340', tn: '2026-341', cv: '2026-345', pm: '2026-352', ec: '2026-361', am: '2026-338', na: '2026-339', rl: '2026-350' };
   var D = { sf: ['SF', 'Caen, port'], tn: ['TN', 'Le Havre, terminal de France'], cv: ['CV', 'Gennevilliers, port'], pm: ['PM', 'Amiens, plateforme santé'], ec: ['EC', 'Louviers puis Évreux'], am: ['AM', 'Lisieux, ZA'], na: ['NA', 'Beauvais, ZAC'], rl: ['RL', 'Dieppe, port'] };
@@ -136,7 +182,7 @@ function initialState() {
   c.forEach(function (x) { if (x.st === 'livree' && x.bill !== 'prete') x.bill = billIssues(x).length ? 'bloquee' : 'a_controler'; });
 
   return {
-    v: 4, clock: '09:40', archive: archiveHist(), params: defaultParams(), courses: c, tourStep: 0, planValidated: false,
+    v: 5, clock: '09:40', priceLog: priceSeed(), archive: archiveHist(), params: defaultParams(), courses: c, tourStep: 0, planValidated: false,
     drivers: JSON.parse(JSON.stringify(DRV0)), veh: JSON.parse(JSON.stringify(VEH0)),
     gaz: { sf: true, tn: false, cv: true, am: false, na: false, ec: true, rl: true, pm: false },
     waitOn: null, waitStart: '', sig: {},
@@ -175,7 +221,7 @@ function initialState() {
 var S;
 function load() {
   try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; }
-  if (!S || S.v !== 4) { S = initialState(); S.requests.forEach(function (r) { r.ts = Date.now() - minsSince(r.at) * 60000; }); persist(); }
+  if (!S || S.v !== 5) { S = initialState(); S.requests.forEach(function (r) { r.ts = Date.now() - minsSince(r.at) * 60000; }); persist(); }
   DRIVERS = S.drivers; VEH = S.veh;
   Object.keys(CLIENTS).forEach(function (k) { CLIENTS[k].gaz = !!S.gaz[k]; });
 }
@@ -343,7 +389,7 @@ function exToday() {
   var run = today.filter(function (c) { return ['au_chargement', 'chargee', 'en_route', 'sur_place'].indexOf(c.st) >= 0; }).length;
   var ca = today.reduce(function (s, c) { return s + (c.price || 0) + waitFee(c); }, 0);
   var marge = today.reduce(function (s, c) { return s + (marginOf(c) || 0); }, 0);
-  var h = '<div class="grid g4">' +
+  var h = zoeBrief() + '<div class="grid g4">' +
     '<div class="card kpi b"><div class="v">' + today.length + '</div><div class="l">courses aujourd’hui</div></div>' +
     '<div class="card kpi o"><div class="v">' + run + ' / ' + done + '</div><div class="l">en cours / livrées</div></div>' +
     '<div class="card kpi c"><div class="v">' + eur(ca) + '</div><div class="l">chiffre d’affaires du jour (HT)</div></div>' +
@@ -393,7 +439,8 @@ function aiPanel(r) {
 function quotePanel(r) {
   var p = S.params;
   var k = costOf(r.km, r.veh, { adr: r.adr }), g = gridPrice(r.cli, r.km, { adr: r.adr, urg: r.urg });
-  if (r.price == null) r.price = r.clientPrice != null ? r.clientPrice : Math.round(g.total / 5) * 5;
+  if (r.price == null) r.price = r.clientPrice != null ? r.clientPrice : learnedPrice(r);
+  if (r.suggest == null) r.suggest = r.price;
   var m = r.price - k.total, pct = m / r.price * 100;
   var verdict = m < 0 ? ['⛔ Sous le prix plancher', 'st-bord'] : pct < p.marge ? ['⚠️ Marge faible', 'st-or'] : ['✅ Rentable', 'st-vert'];
   var vlab = { T1: 'Fourgon 12 m³', T2: 'Porteur 20 m³ avec hayon', FR: 'Frigorifique 20 m³' };
@@ -412,6 +459,7 @@ function quotePanel(r) {
     '<div><b>Grille du client</b><table><tr><td>' + num(cl.ekm, 2) + ' €/km × ' + r.km + ' km (min. ' + cl.mini + ' €)</td><td style="text-align:right">' + eur(g.base) + '</td></tr><tr><td>⛽ Surcharge gazole ' + (cl.gaz ? '(+' + num(gazPct(), 1) + ' %)' : '(non activée)') + '</td><td style="text-align:right">' + eur(g.gaz) + '</td></tr>' + (r.adr ? '<tr><td>☢️ Supplément ADR</td><td style="text-align:right">' + eur(g.adr) + '</td></tr>' : '') + (r.urg ? '<tr><td>⚡ Urgence</td><td style="text-align:right">' + eur(g.urg) + '</td></tr>' : '') + '<tr><th>Prix grille</th><th style="text-align:right">' + eur(g.total) + '</th></tr></table></div></div>' +
     '<div class="grid g3" style="margin-top:12px;gap:10px"><div class="card kpi b" style="box-shadow:none"><div class="l">🔻 Prix plancher (marge nulle)</div><div class="v" style="font-size:20px">' + eur(k.total) + '</div></div><div class="card kpi c" style="box-shadow:none"><div class="l">📋 Prix grille du client</div><div class="v" style="font-size:20px">' + eur(g.total) + '</div></div><div class="card kpi o" style="box-shadow:none"><div class="l">🎯 Conseillé (marge ' + p.marge + ' %)</div><div class="v" style="font-size:20px">' + eur(k.conseil) + '</div></div></div>' +
     (r.clientPrice != null ? '<div class="alert ' + (r.clientPrice < k.total ? 'r' : 'g') + '">Prix imposé par l’ordre du client : <b>' + eur(r.clientPrice) + '</b>. ' + (r.clientPrice < k.total ? 'C’est ' + eur(k.total - r.clientPrice) + ' sous le prix plancher : négocier ou refuser.' : 'Au-dessus du prix plancher.') + '</div>' : '') +
+    learnBlock(r) + (function () { var w = zoeCan(r, k); return '<div class="alert ' + (w.length ? 'o' : 'g') + '">' + (w.length ? '⏸️ Pascal doit valider : ' + w.join(', ') : '✅ Dans les règles : Zoé peut envoyer ce devis seule si Pascal est injoignable') + '</div>'; })() +
     '<div class="row" style="margin-top:14px"><b style="font-size:22px">Prix proposé : ' + eur(r.price) + ' HT</b><button class="btn s" data-a="price" data-id="' + r.id + '" data-d="-10">−10 €</button><button class="btn s" data-a="price" data-id="' + r.id + '" data-d="10">+10 €</button><button class="btn s" data-a="price" data-id="' + r.id + '" data-d="grille">Grille</button><button class="btn s" data-a="price" data-id="' + r.id + '" data-d="conseil">Conseillé</button></div>' +
     '<p style="margin:6px 0 12px;font-weight:700;color:' + (m < 0 ? 'var(--bord)' : 'var(--vert)') + '">Marge ' + eur(m) + ' (' + Math.round(pct) + ' %) · ' + num(r.price / r.km, 2) + ' €/km</p>' +
     '<div class="msg">Bonjour ' + cl.contact + ', voici notre proposition pour ' + esc(r.when.toLowerCase()) + ' :\n🚚 ' + vlab[r.veh] + '\n📦 ' + esc(r.goods) + ' · ' + esc(r.from) + ' → ' + esc(r.to) + '\n💶 ' + eur(r.price) + ' HT, 30 min d’attente incluses\n✅ Pour accepter en un clic : votre lien Best Express\nPascal · Best Express</div>' +
@@ -652,7 +700,7 @@ function exParams() {
     '<tr><td>📅 Heures d’utilisation d’un véhicule</td><td>' + g('heuresMois', p.heuresMois, 'h/mois', 5) + '</td></tr><tr><th>= Chauffeur à l’heure</th><th>' + num(drvH(), 2) + ' €/h</th></tr></table></div>' +
     '<div class="card"><h3>🏢 Frais de structure</h3><table>' + SL.map(function (l) { return '<tr><td>' + l[1] + '</td><td>' + g('struct.' + l[0], p.struct[l[0]], '€/mois', 50) + '</td></tr>'; }).join('') +
     '<tr><td>Courses par mois</td><td>' + g('coursesMois', p.coursesMois, 'courses', 5) + '</td></tr><tr><th>= Part par course</th><th>' + eur(structCourse()) + ' <small>(' + eur(structMois()) + '/mois)</small></th></tr></table></div></div>';
-  h += '<div class="card" style="margin-top:14px"><h3>💶 Prix et marge</h3><div class="grid g4">' + f('marge', '🎯 Marge cible', '%') + f('adr', '☢️ Supplément ADR facturé', '€') + f('urgence', '⚡ Supplément urgence', '€') + f('franchise', '⏱️ Attente incluse', 'min') + f('attente', '⏱️ Attente facturée', '€ / 15 min') + '</div>' +
+  h += '<div class="card" style="margin-top:14px"><h3>💶 Prix et marge</h3><div class="grid g4">' + f('marge', '🎯 Marge cible', '%') + f('adr', '☢️ Supplément ADR facturé', '€') + f('urgence', '⚡ Supplément urgence', '€') + f('franchise', '⏱️ Attente incluse', 'min') + f('attente', '⏱️ Attente facturée', '€ / 15 min') + f('delegMarge', '🤝 Zoé envoie seule si marge ≥', '%') + f('delegMax', '🤝 … et prix ≤', '€', 50) + '</div>' +
     '<p class="note">Coût d’une course = km × coût au km + durée × (chauffeur + véhicule) + ADR + part de structure. Prix plancher = coût. Prix conseillé = coût ÷ (1 − marge cible). Exemple 190 km en porteur : plancher ' + eur(costOf(190, 'T2').total) + '. Dans l’outil réel, chaque changement est daté et signé.</p></div>';
   h += waMessagesCard();
   return h;
@@ -972,9 +1020,10 @@ var A = {
   aicheck: function (el) { var r = reqById(el.dataset.id); r.st = 'lu'; ui.chiffrage = r.id; commit('Ordre AM-7715 lu par l’IA', { who: 'IA', txt: 'Ordre PDF d’Atlantique Messagerie lu : 8 champs remplis, 1 à vérifier (ADR). Prix imposé comparé au plancher.' }); },
   price: function (el) {
     var r = reqById(el.dataset.id), k = costOf(r.km, r.veh, { adr: r.adr }), g = gridPrice(r.cli, r.km, { adr: r.adr, urg: r.urg }), d = el.dataset.d;
-    r.price = d === 'conseil' ? Math.round(k.conseil / 5) * 5 : d === 'grille' ? Math.round(g.total / 5) * 5 : r.price + Number(d);
+    r.price = d === 'conseil' ? Math.round(k.conseil / 5) * 5 : d === 'grille' ? Math.round(g.total / 5) * 5 : d === 'appris' ? learnedPrice(r) : r.price + Number(d);
     commit();
   },
+  brief: function () { toast('Point envoyé à Pascal sur WhatsApp (démonstration)'); phoneNotif('🧭 Le point de Zoé', 'Demandes, marges, factures, parc : tout est résumé. Touchez pour lire.'); },
   answer: function (el) { ui.chiffrage = el.dataset.id; if (route().a === 'demandes') render(); else go('#/exploitation/demandes'); },
   nudge: function (el) { var r = reqById(el.dataset.id); commit('Pascal relancé : notification renvoyée sur son iPhone', { who: 'Zoé', txt: 'Relance de Pascal : ' + cliNom(r.cli) + ' attend depuis ' + waitMin(r) + ' min.' }); phoneNotif('📣 Zoé vous relance', cliNom(r.cli) + ' attend une réponse depuis ' + waitMin(r) + ' min'); },
   simform: function () {
@@ -994,6 +1043,7 @@ var A = {
   propose: function (el) {
     ui.modal = '';
     var r = reqById(el.dataset.id); r.st = 'proposee'; r.answeredMin = waitMin(r);
+    if (r.clientPrice == null) { S.priceLog.push({ cli: r.cli, at: TODAY, suggest: r.suggest || r.price, final: r.price, who: 'Pascal' }); if (r.price !== r.suggest) S.feed.unshift({ t: S.clock, who: 'Outil', txt: 'Prix corrigé par Pascal (' + eur(r.suggest) + ' → ' + eur(r.price) + ') : noté, l’outil en tiendra compte pour ' + cliNom(r.cli) + '.' }); }
     commit('Proposition envoyée à ' + cliNom(r.cli), { who: 'Pascal', txt: 'Proposition ' + eur(r.price) + ' HT envoyée à ' + cliNom(r.cli) + ' en ' + minsSince(r.at) + ' min (WhatsApp + lien de devis).' });
   },
   refuse: function (el) { var r = reqById(el.dataset.id); r.st = 'refusee'; commit('Demande refusée : sous le prix plancher', { who: 'Pascal', txt: 'Ordre de ' + cliNom(r.cli) + ' refusé poliment : prix sous le plancher.' }); },
@@ -1098,7 +1148,7 @@ document.addEventListener('change', function (e) {
   if (f.indexOf('req.') === 0) {
     var r = reqById(el.dataset.id), k = f.slice(4);
     r[k] = el.type === 'checkbox' ? el.checked : (k === 'km' ? Number(el.value) : el.value);
-    if (r.clientPrice == null) r.price = Math.round(gridPrice(r.cli, r.km, { adr: r.adr, urg: r.urg }).total / 5) * 5;
+    if (r.clientPrice == null) { r.price = learnedPrice(r); r.suggest = r.price; }
     ui.chiffrage = r.id; commit(); return;
   }
   if (f.indexOf('plan.') === 0) {
