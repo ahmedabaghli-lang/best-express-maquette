@@ -671,6 +671,18 @@ function planIssues() {
   return out;
 }
 var COLORS = { sf: '#9D2015', tn: '#1E6FA3', cv: '#5a7d2a', am: '#b5651d', na: '#6b4fa0', ec: '#0f7c7c', rl: '#a3307a', pm: '#2f5f9e' };
+function planStatus(c) { return c.prov ? ['🟡 Provisoire · attend l’ordre', 'prov'] : (!c.drv && !c.sub) || (!c.veh && !c.sub) ? ['🔵 À compléter', 'val'] : S.planValidated ? ['✅ Mission envoyée', 'env'] : ['🟢 Prête', 'ok']; }
+function planMobile(P, issues) {
+  var G = act(DRIVERS).map(function (d) { return [d, DRIVERS[d].nom + (DRIVERS[d].adr ? ' ☢️' : ''), P.filter(function (c) { return c.drv === d && !c.sub; })]; });
+  G.push(['', '❓ Chauffeur à choisir', P.filter(function (c) { return !c.drv && !c.sub; })], ['sub', '🤝 Sous-traitance', P.filter(function (c) { return c.sub; })]);
+  return '<div class="pmob">' + G.filter(function (g) { return g[2].length || (g[0] && g[0] !== 'sub'); }).map(function (g) {
+    return '<div class="pmg"><div class="pmh"><b>' + g[1] + '</b><small class="muted">' + (g[2].length ? g[2].length + ' course' + (g[2].length > 1 ? 's' : '') + ' · ' + hh(g[2][0].start) + ' → ' + hh(Math.max.apply(null, g[2].map(function (c) { return c.start + c.dur; }))) : 'disponible') + '</small></div>' +
+      g[2].map(function (c) { var st = planStatus(c), bad = issues.filter(function (i) { return i.id === c.id && i.lvl === 'r'; })[0];
+        return '<div class="pmc' + (bad ? ' bad' : '') + '" style="border-left-color:' + (COLORS[c.cli] || '#90C3E3') + '"><div class="row"><b class="pmt">' + hh(c.start) + ' → ' + hh(c.start + c.dur) + '</b><span class="sp"></span><span class="fst ' + st[1] + '">' + st[0] + '</span></div>' +
+          '<div><b>' + c.id + '</b> · ' + esc(cliNom(c.cli)) + '</div><div class="muted">⬆ ' + esc(c.from) + '<br>⬇ ' + esc(c.to) + '</div>' +
+          (c.sub ? '<div>🤝 ' + esc(c.sub.partner) + '</div>' : '<div class="row pmsel"><select data-f="plan.drv" data-id="' + c.id + '"><option value="">👤 à choisir</option>' + act(DRIVERS).map(function (d) { return '<option value="' + d + '"' + (c.drv === d ? ' selected' : '') + '>👤 ' + DRIVERS[d].nom + '</option>'; }).join('') + '</select><select data-f="plan.veh" data-id="' + c.id + '"><option value="">🚚 à choisir</option>' + act(VEH).map(function (v) { return '<option value="' + v + '"' + (c.veh === v ? ' selected' : '') + '>🚚 ' + VEH[v].immat + '</option>'; }).join('') + '</select></div>') +
+          (bad ? '<div class="pmw">⛔ ' + esc(bad.txt) + '</div>' : '') + '</div>'; }).join('') + '</div>'; }).join('') + '</div>';
+}
 function exPlanning() {
   var P = planCourses().slice().sort(function (a, b) { return a.start - b.start; });
   var issues = planIssues(), blocking = issues.filter(function (i) { return i.lvl === 'r'; }).length;
@@ -682,12 +694,18 @@ function exPlanning() {
   var scale = '', grid = '';
   for (var t = H0; t <= H1; t++) { scale += '<span style="left:' + ((t - H0) / (H1 - H0) * 100) + '%">' + t + 'h</span>'; grid += '<div class="grid-l" style="left:' + ((t - H0) / (H1 - H0) * 100) + '%"></div>'; }
   h += '<div class="row" style="margin-top:12px"><small class="muted">✋ Glissez une course pour changer d’heure ou de livreur · double-cliquez sur une ligne vide pour créer un créneau</small><span class="sp"></span><button class="btn s p" data-a="slotnew">＋ Créer un créneau</button></div>';
+  if (isTel()) {
+    h += '<div class="seg" style="margin:10px 0"><button class="' + (ui.pview !== 'frise' ? 'on' : '') + '" data-a="pview" data-k="liste">📋 Liste</button><button class="' + (ui.pview === 'frise' ? 'on' : '') + '" data-a="pview" data-k="frise">📊 Frise horaire</button></div>';
+    if (ui.pview !== 'frise') return h + planMobile(P, issues);
+    h += '<div class="gscroll">';
+  }
   h += '<div class="gantt" style="margin:12px 0"><div class="hrs"><div style="padding:4px 10px">Livreur</div><div class="scale">' + scale + '</div></div>' +
     act(DRIVERS).map(function (d) {
       var mine = P.filter(function (c) { return c.drv === d; });
       return '<div class="ln"><div class="who"><b>' + DRIVERS[d].nom + (DRIVERS[d].adr ? ' ☢️' : '') + '</b><small class="muted">' + (mine.length ? mine.length + ' course' + (mine.length > 1 ? 's' : '') : 'disponible') + '</small></div><div class="bar" data-drv="' + d + '" title="Glissez une course ici, ou double-cliquez pour créer un créneau">' + grid +
         mine.map(function (c) { return '<div class="blk' + (ui.sel === c.id ? ' sel' : '') + (c.prov ? ' prov' : '') + '" draggable="true" data-drag="' + c.id + '" data-a="selplan" data-id="' + c.id + '" style="left:' + ((c.start - H0) / (H1 - H0) * 100) + '%;width:' + (c.dur / (H1 - H0) * 100) + '%;background:' + (COLORS[c.cli] || '#666') + '" title="' + c.id + '">' + hh(c.start) + ' ' + c.id + '<br>' + esc(c.to.split(',')[0]) + '</div>'; }).join('') + '</div></div>';
     }).join('') + (P.some(function (c) { return c.sub; }) ? '<div class="ln"><div class="who"><b>🤝 Sous-traitance</b><small class="muted">partenaire</small></div><div class="bar">' + grid + P.filter(function (c) { return c.sub; }).map(function (c) { return '<div class="blk" style="left:' + ((c.start - H0) / (H1 - H0) * 100) + '%;width:' + (Math.min(c.dur, H1 - c.start) / (H1 - H0) * 100) + '%;background:#8a94a0">' + hh(c.start) + ' ' + c.id + '<br>' + esc(c.to.split(',')[0]) + '</div>'; }).join('') + '</div></div>' : '') + '</div>';
+  if (isTel()) h += '</div><small class="muted">↔️ Faites glisser la frise avec le doigt</small>';
   h += '<div class="row" style="font-size:12px;gap:12px">' + Object.keys(COLORS).filter(function (k) { return CLIENTS[k]; }).map(function (k) { return '<span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:' + COLORS[k] + '"></span> ' + CLIENTS[k].nom + '</span>'; }).join('') + '</div>';
   h += '<div class="card" style="margin-top:12px"><div class="tscroll"><table><tr><th>Créneau</th><th>Course</th><th>Besoin</th><th>Livreur</th><th>Véhicule</th><th>Pourquoi ce choix</th><th>Marge</th></tr>' +
     P.map(function (c) {
@@ -1658,6 +1676,7 @@ function newPlanCourse(o) {
 var A = {
   go: function (el) { ui.bell = false; go(el.dataset.h); },
   reset: function () { localStorage.removeItem(KEY); load(); ui = { modal: '', sel: null, chiffrage: null, prefill: null, sigData: null }; commit('Démo remise à zéro'); if (isDemo()) location.reload(); },
+  pview: function (el) { ui.pview = el.dataset.k; render(); },
   more: function () { ui.more = !ui.more; render(); },
   morego: function (el) { ui.more = false; var h = el.getAttribute('href'); if (location.hash === h) render(); else location.hash = h; },
   closemodal: function () { ui.modal = ''; render(); },
