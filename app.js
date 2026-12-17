@@ -361,9 +361,9 @@ function render() {
 }
 function demoBar(sp) {
   return '<div class="dbar"><b>Best Express</b><span class="dim">Maquette · données fictives</span>' +
-    '<label>Espace <select data-f="space"><option value="exploitation"' + (sp === 'exploitation' ? ' selected' : '') + '>Exploitation</option><option value="client"' + (sp === 'client' ? ' selected' : '') + '>Client</option><option value="livreur"' + (sp === 'livreur' ? ' selected' : '') + '>Livreur</option><option value="demo"' + (sp === 'demo' ? ' selected' : '') + '>3 écrans en direct</option></select></label>' +
+    '<label>Espace <select data-f="space">' + (sp === 'film' ? '<option value="" selected disabled>Démo guidée</option>' : '') + '<option value="exploitation"' + (sp === 'exploitation' ? ' selected' : '') + '>Exploitation</option><option value="client"' + (sp === 'client' ? ' selected' : '') + '>Client</option><option value="livreur"' + (sp === 'livreur' ? ' selected' : '') + '>Livreur</option><option value="demo"' + (sp === 'demo' ? ' selected' : '') + '>3 écrans en direct</option></select></label>' +
     (sp === 'livreur' || sp === 'demo' ? '' : '<label>Affichage <select data-f="view"><option value="pc"' + (PREF.view === 'pc' ? ' selected' : '') + '>Ordinateur</option><option value="tel"' + (PREF.view === 'tel' ? ' selected' : '') + '>Téléphone</option></select></label>') +
-    '<span class="sp"></span><button class="dbtn' + (PREF.pres ? ' on' : '') + '" data-a="pres">💡 Mode présentation</button><button class="dbtn gold" data-a="filmstart">▶ Démo guidée</button><button class="dbtn" data-a="reset">↺ Remettre à zéro</button></div>';
+    '<span class="sp"></span><button class="dbtn' + (PREF.pres ? ' on' : '') + '" data-a="pres">💡 Mode présentation</button>' + (sp === 'film' ? '<button class="dbtn gold" data-a="filmquit">✕ Quitter la démo</button>' : '<button class="dbtn gold" data-a="filmstart">▶ Démo guidée</button>') + '<button class="dbtn" data-a="reset">↺ Remettre à zéro</button></div>';
 }
 function bellItems() {
   var L = S.requests.filter(isPending).map(function (r) { return ['📲', cliNom(r.cli) + ' attend une réponse', 'depuis ' + waitMin(r) + ' min', 'answer', r.id]; });
@@ -1030,7 +1030,7 @@ function viewFilm() {
   var i = Math.max(0, Math.min(FILM.length - 1, ui.fi || 0)), F = FILM[i];
   clearTimeout(FILM_T); if (ui.fplay && !ui.fpause && i < FILM.length - 1) FILM_T = setTimeout(function () { if (route().space === 'film' && ui.fplay && !ui.fpause) { ui.fi = i + 1; render(); } }, 9000);
   return '<div class="film' + (ui.fpause ? ' paused' : '') + '"><div class="fhead"><div class="fsteps">' + FILM.map(function (f, k) { return '<button class="fsb ' + (k === i ? 'on' : k < i ? 'past' : '') + '" data-a="fgo" data-i="' + k + '"><span class="n">' + (k < i ? '✓' : k + 1) + '</span><span class="t">' + f[0] + ' ' + esc(f[1]) + '</span></button>'; }).join('<i class="fsep"></i>') + '</div></div>' +
-    '<div class="fctl"><button class="btn ' + (ui.fpause ? 'p' : '') + '" data-a="fpause">' + (ui.fpause ? '▶ Reprendre' : '⏸ Pause') + '</button><label class="muted"><input type="checkbox" data-f="fauto"' + (ui.fplay ? ' checked' : '') + '> Passer seul à l’étape suivante (9 s)</label><button class="btn s" data-a="fgo" data-i="' + i + '">↻ Rejouer l’étape</button><span class="sp"></span><small class="muted">Barre d’espace = pause · flèches ← → = étapes</small><a class="btn s" href="#/exploitation/jour">✕ Quitter</a></div>' +
+    '<div class="fctl"><button class="btn" data-a="filmquit">✕ Quitter</button><button class="btn ' + (ui.fpause ? 'p' : '') + '" data-a="fpause">' + (ui.fpause ? '▶ Reprendre' : '⏸ Pause') + '</button><label class="muted"><input type="checkbox" data-f="fauto"' + (ui.fplay ? ' checked' : '') + '> Passer seul à l’étape suivante (9 s)</label><button class="btn s" data-a="fgo" data-i="' + i + '">↻ Rejouer l’étape</button><span class="sp"></span><small class="muted">Barre d’espace = pause · flèches ← → = étapes</small><a class="btn s" href="#/exploitation/jour">✕ Quitter</a></div>' +
     '<div class="ftitle"><span class="fnum">' + (i + 1) + '/' + FILM.length + '</span><div><h2>' + F[0] + ' ' + F[1] + '</h2><p>' + F[2] + '</p></div></div>' +
     '<div class="fstage" data-k="' + i + '-' + (ui.fk || 0) + '">' + filmScene(i) + '</div>' +
     '<div class="fnav"><button class="btn" data-a="fgo" data-i="' + (i - 1) + '"' + (i ? '' : ' disabled') + '>← Précédent</button><a class="muted" href="' + F[3] + '">Voir cet écran dans l’outil ›</a>' + (i < FILM.length - 1 ? '<button class="btn p" data-a="fgo" data-i="' + (i + 1) + '">Suivant →</button>' : '<a class="btn p" href="#/exploitation/jour">Terminer</a>') + '</div>' +
@@ -1291,6 +1291,7 @@ document.addEventListener('change', function (e) {
 });
 document.addEventListener('keydown', function (e) {
   if (route().space === 'film' && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) {
+    if (e.key === 'Escape') { A.filmquit(); return; }
     if (e.key === ' ') { e.preventDefault(); A.fpause(); return; }
     if (e.key === 'ArrowRight') { A.fgo({ dataset: { i: (ui.fi || 0) + 1 } }); return; }
     if (e.key === 'ArrowLeft') { A.fgo({ dataset: { i: (ui.fi || 0) - 1 } }); return; }
@@ -1727,6 +1728,7 @@ var A = {
   bell: function () { ui.bell = !ui.bell; render(); },
   mback: function () { ui.chiffrage = null; render(); },
   fpause: function () { ui.fpause = !ui.fpause; var f = document.querySelector('.film'); if (f) f.classList.toggle('paused', ui.fpause); var b = document.querySelector('[data-a=fpause]'); if (b) { b.textContent = ui.fpause ? '▶ Reprendre' : '⏸ Pause'; b.classList.toggle('p', ui.fpause); } clearTimeout(FILM_T); if (!ui.fpause && ui.fplay) { var i = ui.fi || 0; if (i < FILM.length - 1) FILM_T = setTimeout(function () { if (route().space === 'film' && ui.fplay && !ui.fpause) { ui.fi = i + 1; render(); } }, 6000); } },
+  filmquit: function () { clearTimeout(FILM_T); ui.fplay = false; ui.fpause = false; go('#/exploitation/jour'); },
   filmstart: function () { ui.fi = 0; ui.fplay = false; ui.fpause = false; PREF.tour = null; savePref(); go('#/film'); },
   fgo: function (el) { var n = Number(el.dataset.i); if (n < 0 || n >= FILM.length) return; ui.fi = n; ui.fpause = false; ui.fk = (ui.fk || 0) + 1; render(); },
   fplay: function () { ui.fplay = !ui.fplay; render(); },
