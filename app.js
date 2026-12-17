@@ -423,14 +423,14 @@ function viewHome() {
 }
 
 /* ----- Exploitation ----- */
-var EXNAV = [['jour', 'Accueil', 'home'], ['demandes', 'Cotations', 'euro'], ['planning', 'Planification', 'cal'], ['facturation', 'Facturation', 'doc'], ['archives', 'Archives CMR', 'box'], ['parc', 'Parc et échéances', 'truck'], ['tableau', 'Rentabilité', 'chart'], ['parametres', 'Paramètres', 'gear']];
+var EXNAV = [['jour', 'Accueil', 'home'], ['demandes', 'Cotations', 'euro'], ['planning', 'Planification', 'cal'], ['facturation', 'Facturation', 'doc'], ['archives', 'Archives CMR', 'box'], ['parc', 'Parc et échéances', 'truck'], ['heures', 'Heures et suivi', 'cal'], ['tableau', 'Rentabilité', 'chart'], ['parametres', 'Paramètres', 'gear']];
 function exCounts() {
   return { jour: actionList().length, demandes: S.requests.filter(isPending).length, planning: planIssues().filter(function (i) { return i.lvl === 'r'; }).length,
     facturation: S.courses.filter(function (c) { return c.bill === 'a_controler' || c.bill === 'bloquee'; }).length, parc: parcAlerts().filter(function (a) { return a.lvl === 'r'; }).length };
 }
 function viewExploit(tab) {
   var N = exCounts(), nav = EXNAV.filter(function (n) { return n[0] === tab; })[0] || EXNAV[0];
-  var F = { jour: exHome, demandes: isTel() ? mobileQuotes : exRequests, planning: exPlanning, facturation: exBilling, archives: exArchives, parc: exParc, tableau: exDash, parametres: exParams };
+  var F = { jour: exHome, demandes: isTel() ? mobileQuotes : exRequests, planning: exPlanning, facturation: exBilling, archives: exArchives, parc: exParc, heures: exHeures, tableau: exDash, parametres: exParams };
   var extra = tab === 'demandes' && !isTel() ? '<button class="btn" data-a="simform">' + ic('plus') + ' Simuler une demande du formulaire</button>' : '';
   var body = (tab === 'demandes' && isTel() ? '' : pageHead(tab === 'jour' ? 'Bonjour ' + (PREF.persona === 'zoe' ? 'Zoé' : 'Pascal') : nav[1], extra)) + (F[tab] || exHome)();
   if (isTel()) {
@@ -440,6 +440,44 @@ function viewExploit(tab) {
   }
   return appHead('Exploitation', 'Pascal et Zoé', true) + '<div class="app"><aside class="side"><nav>' + EXNAV.map(function (n) { return '<a href="#/exploitation/' + n[0] + '" class="' + (tab === n[0] ? 'on' : '') + '">' + ic(n[2]) + '<span>' + n[1] + '</span>' + (N[n[0]] ? '<i>' + N[n[0]] + '</i>' : '') + '</a>'; }).join('') + '</nav>' +
     '<div class="sidefoot"><small>Prochaine étape</small><b>Planning du soir à 18h</b></div></aside><main class="main">' + body + '</main></div>';
+}
+function hm(m) { m = Math.round(m); return Math.floor(m / 60) + 'h' + ('0' + (m % 60)).slice(-2); }
+function hmin(t) { var x = String(t).split(/[h:]/); return Number(x[0]) * 60 + Number(x[1] || 0); }
+function hRows() {
+  var C = S.hcorr || [];
+  return act(DRIVERS).filter(function (k) { return DRIVERS[k].nom !== 'Pascal'; }).map(function (k, i) {
+    var st = 420 + (i * 17) % 40, en = 990 + (i * 23) % 50, pause = 45, dlt = [6, 4, 52, 9, 27, 3, 11, 5][i % 8], rep = i % 8 === 2;
+    var me = S.hday && S.hday[k];
+    if (me && me.start) { st = hmin(me.start); en = me.end ? hmin(me.end) : st + 300; pause = me.pause || 0; dlt = 5; rep = false; }
+    var q0 = st + 12, q1 = en - 8 - dlt, km = 140 + (i * 37) % 160;
+    var cor = C.filter(function (c) { return c.d === k; }).slice(-1)[0];
+    if (cor) en = hmin(cor.nw);
+    var decl = en - st - pause, ecart = Math.max(0, (en - q1 - 8) + (q0 - st - 12));
+    var lvl = cor ? 'c' : ecart < 15 ? 'g' : rep ? 'r' : 'o';
+    return { k: k, nom: DRIVERS[k].nom, st: st, en: en, pause: pause, decl: decl, q0: q0, q1: q1, km: km, ecart: ecart, lvl: lvl, cor: cor, live: !!(me && me.start) };
+  });
+}
+var HOPT = {
+  A: ['📒', 'Option A · Livret papier + notre outil + Quartix', 'Le chauffeur remplit son livret individuel de contrôle (LIC), comme la loi le prévoit. Dans l’outil, il touche aussi « Je commence / Pause / Fin » : les heures restent chez Best Express, rien n’est transmis à l’État en dehors d’un contrôle.', ['Aucun changement d’habitude pour les chauffeurs', 'Double saisie : livret + outil', 'Le livret reste la preuve en cas de contrôle']],
+  B: ['📲', 'Option B · Mobilic intégré + notre outil + Quartix', 'Les boutons « Je commence / Pause / Fin » de l’espace livreur remplissent Mobilic, le service gratuit de l’État qui remplace le livret. Pascal ou Zoé valident la journée dans l’outil, puis l’envoi part à Mobilic.', ['Plus de livret papier, une seule saisie', 'Données visibles seulement par le chauffeur, l’employeur et les contrôleurs', 'Interfaçage Mobilic à demander (gratuit)']]
+};
+function exHeures() {
+  var O = S.hopt, R = hRows(), H = '';
+  H += '<div class="card"><h3>🧭 Suivi des camions et cohérence des heures</h3><p class="muted">Le temps de travail des chauffeurs doit être relevé (livret papier ou Mobilic). Quartix suit les camions. Chaque soir, l’outil compare les deux et ne signale que les écarts. Deux façons légales de faire, au choix de Pascal :</p><div class="grid g2">' +
+    ['A', 'B'].map(function (k) { var o = HOPT[k]; return '<div class="hopt' + (O === k ? ' on' : '') + '"><h4>' + o[0] + ' ' + o[1] + '</h4><p>' + o[2] + '</p><ul>' + o[3].map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>' + (O === k ? '<span class="pill st-vert">✅ Option retenue</span> <button class="btn s" data-a="hopt" data-k="">Revenir au choix</button>' : '<button class="btn ' + (O ? '' : 'p') + '" data-a="hopt" data-k="' + k + '">Choisir l’option ' + k + '</button>') + '</div>'; }).join('') +
+    '</div><p class="note">Dans les deux cas : Quartix sert au suivi des camions et à la vérification, jamais de pointeuse (règle CNIL). Les corrections sont tracées, l’export paie sort tout seul.</p></div>';
+  var nb = { g: 0, o: 0, r: 0, c: 0 }; R.forEach(function (r) { nb[r.lvl]++; });
+  H += '<div class="card"><div class="row"><h3 style="margin:0">⏱️ Contrôle du soir · mardi 15/12</h3><span class="sp"></span><span class="pill st-vert">✅ ' + nb.g + ' cohérent' + (nb.g > 1 ? 's' : '') + '</span> <span class="pill st-or">🟠 ' + nb.o + ' à vérifier (Zoé)</span> <span class="pill st-bord">🔴 ' + nb.r + ' écart répété (Pascal)</span>' + (nb.c ? ' <span class="pill st-ciel">✏️ ' + nb.c + ' corrigé' + (nb.c > 1 ? 's' : '') + '</span>' : '') + '<button class="btn s" data-a="hexport">⬇️ Export paie (CSV)</button></div>' +
+    '<div class="tscroll"><table class="sheet"><tr><th>👤 Chauffeur</th><th>Déclaré ' + (O === 'B' ? '(Mobilic)' : O === 'A' ? '(livret + outil)' : '') + '</th><th>Pause</th><th>Heures</th><th>🛰️ Quartix : 1er départ → dernier arrêt</th><th>Km</th><th>Écart</th><th>État</th><th></th></tr>' +
+    R.map(function (r) { var L = { g: ['✅ cohérent', 'st-vert'], o: ['🟠 à vérifier', 'st-or'], r: ['🔴 écart répété', 'st-bord'], c: ['✏️ corrigé', 'st-ciel'] }[r.lvl];
+      return '<tr><td><b>' + esc(r.nom) + '</b>' + (r.live ? ' <small class="muted">(saisi dans l’appli)</small>' : '') + '</td><td>' + hm(r.st) + ' → ' + hm(r.en) + '</td><td>' + r.pause + ' min</td><td><b>' + hm(r.decl) + '</b></td><td>' + hm(r.q0) + ' → ' + hm(r.q1) + '</td><td>' + r.km + '</td><td>' + (r.ecart < 15 ? '<span class="muted">' + r.ecart + ' min</span>' : '<b style="color:var(--bord)">' + r.ecart + ' min</b>') + '</td><td><span class="pill ' + L[1] + '">' + L[0] + '</span>' + (r.cor ? '<br><small class="muted">' + esc(r.cor.who) + ' : fin ' + r.cor.old + ' → ' + r.cor.nw + ' · ' + esc(r.cor.why) + '</small>' : r.lvl === 'r' ? '<br><small class="muted">3e écart du mois</small>' : '') + '</td><td>' + (r.lvl === 'o' || r.lvl === 'r' ? '<button class="btn s" data-a="hfix" data-k="' + r.k + '">✏️ Corriger</button> <button class="btn s" data-a="hok" data-k="' + r.k + '">Justifié</button>' : '') + '</td></tr>'; }).join('') + '</table></div>' +
+    '<p class="note">👤 Pascal, dirigeant, n’est pas salarié : ses courses sont suivies comme les autres, mais il n’a pas d’heures à relever.</p><p class="note">Règle : écart < 15 min = vert ; sinon Zoé vérifie (oubli, attente chez un client, plein de gazole…) ; écarts répétés = Pascal. Chaque correction garde l’ancienne valeur, l’auteur et la raison.</p></div>';
+  H += '<div class="card" style="background:#f5faff"><h3>🔒 Données personnelles</h3><ul><li>Best Express est responsable des données ; CAP·OS est sous-traitant (contrat de sous-traitance).</li><li>Note d’information remise à chaque chauffeur : finalités (suivi des camions, cohérence des heures, paie), durée, droits.</li><li>Positions hors temps de travail jamais utilisées ; la copie de travail des heures est supprimée après 12 mois (le livret ou Mobilic restent la référence légale).</li>' + (O === 'B' ? '<li>Mobilic n’est pas public : seuls le chauffeur, l’employeur et les contrôleurs y ont accès.</li>' : '') + '<li>🛰️ Quartix relié par son API (option à activer dans l’abonnement Quartix) : trajets, km et durées par camion.</li></ul></div>';
+  return H;
+}
+function hFixModal(k) {
+  var r = hRows().filter(function (x) { return x.k === k; })[0];
+  return '<h3>✏️ Corriger la journée de ' + esc(r.nom) + '</h3><p class="muted">Déclaré : ' + hm(r.st) + ' → ' + hm(r.en) + ' · Quartix : dernier arrêt ' + hm(r.q1) + '</p><div class="grid g2 slotf"><label>Nouvelle heure de fin<input id="hf-t" value="' + hm(r.q1 + 10) + '"></label><label>Raison<select id="hf-w"><option>Oubli de pointer la fin</option><option>Retour au dépôt à pied / véhicule déjà garé</option><option>Erreur de saisie</option><option>Validé après échange avec le chauffeur</option></select></label></div><div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn" data-a="closemodal">Annuler</button><button class="btn p" data-a="hfixsave" data-k="' + k + '">Enregistrer la correction</button></div>';
 }
 function actionList() {
   var L = [];
@@ -916,6 +954,7 @@ var FAQ = [
   [['relance', 'retard', 'règlement', 'payé', 'impayé', 'pointer'], '📨 Règlements et relances', 'Facturation › filtre Règlements ou Relances. « Pointer » marque une facture payée. Les relances partent à J+30 et J+45 si l’option est cochée.', '#/exploitation/facturation'],
   [['cmr', 'scan', 'archive'], '📎 CMR', 'Le livreur scanne la CMR tamponnée sur place, Zoé facture sans attendre le papier. Toutes les CMR sont classées par client et par mois dans Archives CMR.', '#/exploitation/archives'],
   [['camion', 'véhicule', 'chauffeur', 'parc', 'ajouter un', 'supprimer', 'contrôle technique'], '🚚 Parc', 'Parc et échéances : ＋ pour ajouter un véhicule ou un chauffeur, ✏️ pour modifier, 🗑 pour supprimer (restaurable). Les alertes CT, chrono, visite médicale arrivent 30 jours avant.', '#/exploitation/parc'],
+  [['heure', 'pointage', 'mobilic', 'livret', 'quartix', 'géoloc', 'paie'], '⏱️ Heures et suivi', 'Le chauffeur touche « Je commence / Pause / Fin » dans son espace. Chaque soir, l’outil compare avec les trajets Quartix : vert si l’écart est sous 15 min, sinon Zoé vérifie. Option A = livret papier, option B = Mobilic. Export paie en un clic.', '#/exploitation/heures'],
   [['paramètre', 'grille', 'gazole', 'leasing', 'structure', 'coût'], '⚙️ Paramètres', 'Chaque bloc a ＋ Ajouter, ⧉ Dupliquer (sur le modèle de la ligne) et 🗑 Supprimer. Les prix plancher se recalculent tout de suite.', '#/exploitation/parametres'],
   [['rentabilité', 'période', 'chiffre', 'ca '], '📈 Rentabilité', 'Choisissez la période en haut. Cliquez sur un client ou un indicateur pour voir ses courses : date, trajet, km, prix, coût, marge.', '#/exploitation/tableau'],
   [['indicateur', 'accueil', 'kpi'], '📊 Indicateurs', 'Accueil : cliquez un indicateur pour le détail, ✕ pour le retirer, « ＋ Ajouter un indicateur » pour en choisir un autre.', '#/exploitation/jour'],
@@ -1467,6 +1506,11 @@ function tourSteps() {
   ];
 }
 function set(ids, st) { ids.forEach(function (id) { byId(id).st = st; }); }
+function dayBar(d) {
+  var h = (S.hday || {})[d] || {}, b = function (k, t, c) { return '<button class="btn s ' + (c || '') + '" data-a="hday" data-k="' + k + '" data-d="' + d + '">' + t + '</button>'; };
+  var st = !h.start ? b('start', '▶️ Je commence', 'p') : h.end ? '<span class="pill st-vert">✅ Journée ' + h.start + ' → ' + h.end + '</span>' : (h.pauseAt ? b('resume', '▶️ Je reprends', 'p') : b('pause', '☕ Pause')) + b('end', '⏹ Fin');
+  return '<div class="daybar"><b>⏱️ Ma journée</b>' + (h.start && !h.end ? '<small> depuis ' + h.start + (h.pause ? ' · pause ' + h.pause + ' min' : '') + '</small>' : '') + '<span class="sp"></span>' + st + '<div><small class="muted">' + (S.hopt === 'B' ? '📲 Envoyé à Mobilic (remplace le livret)' : S.hopt === 'A' ? '📒 À reporter aussi dans votre livret' : '📒 Livret ou 📲 Mobilic : au choix de Pascal') + '</small></div></div>';
+}
 function curCourseForDriver() { return S.tourStep <= 5 ? byId('SF-5522') : byId('TN-0413'); }
 function viewDriver(d) {
   var h = '';
@@ -1478,6 +1522,7 @@ function viewDriver(d) {
     h += '<p class="note">La démo complète se joue avec <a href="#/livreur/mehdi">Mehdi</a>.</p></div></div>';
     return h;
   }
+  h += dayBar(d);
   var steps = tourSteps(), s = S.tourStep, cur = steps[s], a = byId('SF-5522'), b = byId('TN-0413'), cc = curCourseForDriver();
   h += '<div style="font-size:13px" class="muted">' + VEH.v2.nom + ' · ' + VEH.v2.immat + ' · 2e mission de la journée</div>';
   h += '<div class="stop ' + (s < 2 ? 'on' : 'ok') + '"><b>📦 Chargement · Port de Rouen, terminal Nord</b><br><small>entre 9h45 et 10h15 · SF-5522 (6 pal.) + TN-0413 (4 pal.)</small></div>';
@@ -1581,6 +1626,15 @@ var A = {
     st.do(); S.clock = st.t; S.tourStep++;
     commit(st.toast || st.feed, { who: 'Mehdi', txt: st.feed });
   },
+  hopt: function (el) { S.hopt = el.dataset.k || null; commit(S.hopt ? 'Option ' + S.hopt + ' retenue pour le relevé des heures' : 'Choix de l’option remis à zéro', S.hopt ? { who: 'Pascal', txt: 'Relevé des heures : ' + HOPT[S.hopt][1] + '.' } : null); },
+  hfix: function (el) { ui.modal = hFixModal(el.dataset.k); render(); },
+  hfixsave: function (el) { var k = el.dataset.k, r = hRows().filter(function (x) { return x.k === k; })[0]; S.hcorr = S.hcorr || []; S.hcorr.push({ d: k, old: hm(r.en), nw: document.getElementById('hf-t').value.replace(':', 'h'), why: document.getElementById('hf-w').value, who: PREF.persona === 'zoe' ? 'Zoé' : 'Pascal' }); ui.modal = ''; commit('Correction enregistrée et tracée', { who: PREF.persona === 'zoe' ? 'Zoé' : 'Pascal', txt: 'Heures de ' + r.nom + ' corrigées (ancienne valeur gardée).' }); },
+  hok: function (el) { var k = el.dataset.k, r = hRows().filter(function (x) { return x.k === k; })[0]; S.hcorr = S.hcorr || []; S.hcorr.push({ d: k, old: hm(r.en), nw: hm(r.en), why: 'Écart justifié (attente client, gazole…)', who: PREF.persona === 'zoe' ? 'Zoé' : 'Pascal' }); commit('Écart marqué justifié', null); },
+  hexport: function () { var csv = 'Chauffeur;Date;Début;Fin;Pause (min);Heures;Km Quartix;État\n' + hRows().map(function (r) { return [r.nom, '15/12/2026', hm(r.st), hm(r.en), r.pause, hm(r.decl), r.km, r.lvl].join(';'); }).join('\n'); var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' })); a.download = 'heures_15-12-2026_fictif.csv'; document.body.appendChild(a); a.click(); a.remove(); toast('Export paie téléchargé (données fictives)'); },
+  hday: function (el) { var k = el.dataset.k, d = el.dataset.d; S.hday = S.hday || {}; var h = S.hday[d] = S.hday[d] || { pause: 0 }; var t = S.clock.replace(':', 'h');
+    if (k === 'start') h.start = t; if (k === 'pause') h.pauseAt = hmin(t); if (k === 'resume') { h.pause += Math.max(15, hmin(t) - (h.pauseAt || hmin(t))); h.pauseAt = null; } if (k === 'end') h.end = t === h.start ? hm(hmin(t) + 480) : t;
+    var lab = { start: 'Début de journée', pause: 'Pause', resume: 'Reprise', end: 'Fin de journée' }[k];
+    commit(lab + ' noté' + (S.hopt === 'B' ? ' et envoyé à Mobilic' : S.hopt === 'A' ? ' (à reporter aussi dans le livret)' : ''), { who: DRIVERS[d].nom, txt: lab + ' à ' + t + (S.hopt === 'B' ? ' (Mobilic).' : '.') }); },
   replay: function () {
     S.tourStep = 0; S.clock = '09:40'; S.waitOn = null;
     ['SF-5522', 'TN-0413'].forEach(function (id) { var c = byId(id); c.st = 'planifiee'; c.docs = {}; c.wait = 0; c.waitLog = []; c.reserve = ''; c.bill = null; c.delivered = null; delete S.sig[id]; });

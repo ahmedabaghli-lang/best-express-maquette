@@ -438,3 +438,9 @@ table.sheet input[type=checkbox]{width:17px;height:17px;cursor:pointer}
 .drop{display:block;border:2px dashed #90C3E3;border-radius:12px;padding:22px;text-align:center;cursor:pointer;font-weight:700;color:#1E6FA3;background:#f5faff}
 .drop input{display:block;margin:10px auto 0}
 .btn.big{padding:12px;font-size:15px}
+/* v14 heures */
+.hopt{border:2px solid #e3e6ea;border-radius:12px;padding:12px 14px;background:#fff}
+.hopt.on{border-color:#2E7D4F;background:#f3faf5}
+.hopt h4{margin:0 0 6px;color:#9D2015}.hopt p{margin:0 0 6px;font-size:13px}.hopt ul{margin:0 0 8px;padding-left:18px;font-size:13px}
+.daybar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;background:#f5faff;border:1px solid #90C3E3;border-radius:10px;padding:8px 10px;margin-bottom:8px}
+.daybar>div{flex-basis:100%}
