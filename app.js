@@ -581,6 +581,25 @@ function aiPanel(r) {
     F.map(function (f) { return '<tr><td>' + f[0] + '</td><td><b>' + esc(f[1]) + '</b></td><td style="text-align:right"><span class="pill ' + (f[2] >= 90 ? 'st-vert' : 'st-or') + '">' + f[2] + ' %</span></td></tr>'; }).join('') + '</table>' +
     '<div class="row" style="margin-top:12px"><button class="btn p" data-a="aicheck" data-id="' + r.id + '">Valider la lecture et vérifier la marge</button></div></div>';
 }
+function vehFreeStart(k, dur, skip) { var P = planCourses().filter(function (c) { return c !== skip; }); return [7, 6, 5, 8, 9, 10, 11, 12, 13, 14, 15].filter(function (st) { return st + dur <= 21 && !P.some(function (c) { return c.veh === k && c.start < st + dur && c.start + c.dur > st; }); })[0]; }
+function vehPick(r) {
+  var L = act(VEH).filter(function (k) { return VEH[k].type === r.veh; }); if (!L.length) L = act(VEH);
+  var PC = planCourses(), busy = function (k) { return PC.filter(function (c) { return c.veh === k; }).reduce(function (t, c) { return t + c.dur; }, 0); };
+  L.sort(function (x, y) { return busy(x) - busy(y) || (VEH[x].adr ? 1 : 0) - (VEH[y].adr ? 1 : 0); });
+  var PB = planBest({ km: r.km, need: r.veh, adr: r.adr }), gb = PB.best;
+  var okV = L.filter(function (k) { return vehFreeStart(k, PB.dur) != null; }); L = okV.concat(L.filter(function (k) { return okV.indexOf(k) < 0; }));
+  if (gb && L.indexOf(gb.v) >= 0) { L.splice(L.indexOf(gb.v), 1); L.unshift(gb.v); }
+  if (r.vehId === undefined || (r.vehId && L.indexOf(r.vehId) < 0)) r.vehId = L[0] || '';
+  return L;
+}
+function vehAnnounce(r) { return r.vehId && VEH[r.vehId] ? ' immatriculé ' + VEH[r.vehId].immat + (r.drvId && DRIVERS[r.drvId] ? ', chauffeur ' + DRIVERS[r.drvId].nom : '') : ''; }
+function assignBox(r, mob) {
+  var L = vehPick(r), lock = r.st === 'acceptee' || r.st === 'refusee';
+  return '<div class="assign' + (r.vehId ? '' : ' miss') + '"><b>🪪 Camion annoncé au client</b> <small class="muted">le client exige l’immatriculation avant d’envoyer son ordre</small><div class="row" style="margin-top:6px;gap:8px;flex-wrap:wrap">' +
+    '<label>🚚 Immatriculation <span style="color:var(--bord)">*</span> <select data-f="req.vehId" data-id="' + r.id + '"' + (lock ? ' disabled' : '') + '><option value="">— choisir —</option>' + L.map(function (k, i) { return '<option value="' + k + '"' + (r.vehId === k ? ' selected' : '') + '>' + VEH[k].immat + ' · ' + esc(VEH[k].nom) + (i === 0 ? ' ★' : '') + '</option>'; }).join('') + '</select></label>' +
+    '<label>👤 Chauffeur <small class="muted">(facultatif)</small> <select data-f="req.drvId" data-id="' + r.id + '"' + (lock ? ' disabled' : '') + '><option value="">à préciser plus tard</option>' + act(DRIVERS).filter(function (d) { return d !== 'pascal' || r.adr; }).map(function (d) { return '<option value="' + d + '"' + (r.drvId === d ? ' selected' : '') + '>' + esc(DRIVERS[d].nom) + '</option>'; }).join('') + '</select></label></div>' +
+    (r.vehId ? (vehFreeStart(r.vehId, planBest({ km: r.km, need: r.veh }).dur) == null ? '<small style="color:#8a6200">⚠️ Ce camion n’est pas libre assez longtemps demain (course longue) : sous-traitance probable, l’immatriculation pourra changer.</small>' : '<small style="color:var(--vert)">✅ Libre demain pour cette course</small>') : '<small style="color:var(--bord)">Choisissez le camion pour pouvoir envoyer l’offre.</small>') + '</div>';
+}
 function quotePanel(r) {
   var p = S.params;
   var C0 = !r.kmManual && r.canal === 'WhatsApp' ? circuit(r) : null; if (C0 && C0.km !== r.km) { r.km = C0.km; r.price = null; r.suggest = null; }
@@ -592,7 +611,8 @@ function quotePanel(r) {
   var vlab = { T1: 'Fourgon 12 m³', T2: 'Porteur 20 m³ avec hayon', FR: 'Frigorifique 20 m³' };
   var cl = CLIENTS[r.cli];
   var act;
-  if (r.st === 'nouvelle' || r.st === 'lu') act = '<button class="btn p" data-a="waoffer" data-id="' + r.id + '">💬 Envoyer l’offre dans la conversation WhatsApp</button>' + (m < 0 ? '<button class="btn" data-a="refuse" data-id="' + r.id + '">Refuser poliment</button>' : '');
+  vehPick(r);
+  if (r.st === 'nouvelle' || r.st === 'lu') act = '<button class="btn p" data-a="waoffer" data-id="' + r.id + '"' + (r.vehId ? '' : ' disabled') + '>💬 Envoyer l’offre dans la conversation WhatsApp</button>' + (m < 0 ? '<button class="btn" data-a="refuse" data-id="' + r.id + '">Refuser poliment</button>' : '');
   else if (r.st === 'proposee') act = '<button class="btn p" data-a="accept" data-id="' + r.id + '">✅ Le client a dit OK : planifier tout de suite</button><small class="muted">ou il clique « J’accepte » dans son espace</small>';
   else if (r.st === 'acceptee') act = '<span class="pill st-vert">Devis accepté · course ' + esc(r.course) + ' créée dans le planning</span>';
   else act = '<span class="pill st-gris">Refusée</span>';
@@ -608,8 +628,8 @@ function quotePanel(r) {
     learnBlock(r) + (function () { var w = zoeCan(r, k); return '<div class="alert ' + (w.length ? 'o' : 'g') + '">' + (w.length ? '⏸️ Pascal doit valider : ' + w.join(', ') : '✅ Dans les règles : Zoé peut envoyer ce devis seule si Pascal est injoignable') + '</div>'; })() +
     '<div class="row" style="margin-top:14px">' + priceStep(r) + '<button class="btn s" data-a="price" data-id="' + r.id + '" data-d="grille">Grille</button><button class="btn s" data-a="price" data-id="' + r.id + '" data-d="conseil">Conseillé</button></div>' +
     '<p style="margin:6px 0 12px;font-weight:700;color:' + (m < 0 ? 'var(--bord)' : 'var(--vert)') + '">Marge ' + eur(m) + ' (' + Math.round(pct) + ' %) · ' + num(r.price / r.km, 2) + ' €/km</p>' +
-    '<div class="msg">Bonjour ' + cl.contact + ', voici notre proposition pour ' + esc(r.when.toLowerCase()) + ' :\n🚚 ' + vlab[r.veh] + '\n📦 ' + esc(r.goods) + ' · ' + esc(r.from) + ' → ' + esc(r.to) + '\n💶 ' + eur(r.price) + ' HT, 30 min d’attente incluses\n✅ Pour accepter en un clic : votre lien Best Express\nPascal · Best Express</div>' +
-    flowSteps(r) + '<div class="row" style="margin-top:8px">' + act + '</div></div>';
+    '<div class="msg">Bonjour ' + cl.contact + ', voici notre proposition pour ' + esc(r.when.toLowerCase()) + ' :\n🚚 ' + vlab[r.veh] + vehAnnounce(r) + '\n📦 ' + esc(r.goods) + ' · ' + esc(r.from) + ' → ' + esc(r.to) + '\n💶 ' + eur(r.price) + ' HT, 30 min d’attente incluses\n✅ Pour accepter en un clic : votre lien Best Express\nPascal · Best Express</div>' +
+    assignBox(r) + flowSteps(r) + '<div class="row" style="margin-top:8px">' + act + '</div></div>';
 }
 
 /* Planning du soir */
@@ -983,16 +1003,18 @@ function helpPanel() {
 /* ----- Démo animée : le parcours d'une course de bout en bout ----- */
 var FILM = [
   ['💬', 'La demande arrive sur WhatsApp', 'Julie écrit à Pascal. L’accusé de réception part tout seul. Pascal appuie longuement sur le message et le copie (ou le partage vers Best Express).', '#/exploitation/demandes'],
-  ['⚡', 'Pascal colle le message, l’outil chiffre', 'Il choisit le client, colle le message : départ, arrivée, palettes et jour sont lus. Coût de revient, prix plancher et prix conseillé s’affichent. Il ajuste avec ▲▼.', '#/exploitation/demandes'],
-  ['📤', 'L’offre part dans la conversation WhatsApp', 'Un bouton ouvre la conversation de Julie avec l’offre déjà écrite. Pascal appuie sur Envoyer. Julie accepte et envoie son ordre par mail.', '#/exploitation/demandes'],
-  ['📧', 'Le mail arrive, l’ordre est lu', 'L’ordre d’affrètement PDF est lu, comparé au devis (même prix, mêmes adresses) et la course est créée. Zoé n’a rien à ressaisir.', '#/exploitation/demandes'],
-  ['🗓️', 'Pascal planifie', 'La course arrive dans le planning du soir. Pascal la glisse sur le bon chauffeur. Le chauffeur et le client reçoivent leur message.', '#/exploitation/planning'],
-  ['🚚', 'La livraison', 'Le chauffeur suit sa mission sur son téléphone : chargé, livré, CMR tamponnée photographiée sur place. Le client voit « Livré ».', '#/livreur/julien'],
-  ['🧾', 'Documents et facture', 'La CMR est archivée et envoyée au client. La course passe en facturation : la facture part en fin de mois, relance automatique si besoin.', '#/exploitation/facturation']
+  ['⚡', 'Pascal colle, l’outil chiffre, le camion est choisi', 'Il choisit le client, colle le message : l’outil lit le trajet et calcule prix plancher et prix conseillé. Pascal choisit le camion (immatriculation obligatoire pour le client), le chauffeur peut attendre.', '#/exploitation/demandes'],
+  ['📤', 'L’offre part, le client dit OK', 'L’offre part dans la conversation de Julie avec l’immatriculation. Julie dit OK : Pascal touche « Le client a dit OK », la course entre au planning en provisoire.', '#/exploitation/demandes'],
+  ['📧', 'L’IA lit l’ordre et enregistre toute la course', 'Le mail de Julie arrive avec l’ordre d’affrètement. L’IA le lit, remplit toute la fiche de la course et la compare au devis. La course passe de « provisoire » à « à valider ». Zoé ne saisit rien.', '#/exploitation/demandes'],
+  ['🗓️', 'Le planning et ses statuts', 'Chaque course a un statut visible : provisoire, à valider, validée, mission envoyée. Pascal valide le planning du soir : les missions partent aux chauffeurs, la confirmation au client.', '#/exploitation/planning'],
+  ['📦', 'Au chargement', 'Le chauffeur avance sa mission étape par étape : en route, arrivé, attente horodatée, chargé. Le client voit « Chargé » pour sa seule course.', '#/livreur/mehdi'],
+  ['🚚', 'À la livraison', 'En route, arrivé, livré, CMR tamponnée photographiée, signature. Le client voit « Livré » et reçoit sa CMR.', '#/livreur/mehdi'],
+  ['🧾', 'Documents et facture', 'La CMR est archivée et envoyée au client. La course passe en facturation : la facture part en fin de mois, le relevé bancaire pointe le règlement.', '#/exploitation/facturation']
 ];
 function fx(d, html, cls) { return '<div class="fx ' + (cls || '') + '" style="animation-delay:' + d + 's">' + html + '</div>'; }
 function fphone(title, body, sub) { return '<div class="fphone"><div class="fpt"><span>9:31</span><span>📶 🔋</span></div><div class="fwah"><span class="av">' + title[0] + '</span><div><b>' + title + '</b><small>' + (sub || 'en ligne') + '</small></div></div><div class="fwab">' + body + '</div></div>'; }
 function fwin(title, body) { return '<div class="fwin"><div class="fwt"><i></i><i></i><i></i><span>' + title + '</span></div><div class="fwb">' + body + '</div></div>'; }
+function fst(k) { var L = { prov: ['🟡', 'Provisoire'], val: ['🔵', 'À valider'], ok: ['🟢', 'Validée'], env: ['✅', 'Mission envoyée'] }[k]; return '<span class="fst ' + k + '">' + L[0] + ' ' + L[1] + '</span>'; }
 function filmScene(i) {
   var msg = 'Salut Pascal, jeudi matin 8 palettes du port de Rouen vers Rennes. Tu peux me faire ton meilleur prix ? Julie';
   if (i === 0) return '<div class="fscene">' + fphone('Julie · Nord Affrètement',
@@ -1001,27 +1023,35 @@ function filmScene(i) {
     fx(3.4, '<div class="wmenu"><div>↩️ Répondre</div><div class="hot">📋 Copier</div><div>➡️ Transférer</div><div class="hot2">📤 Partager › Best Express</div></div>', 'pop')) +
     '<div class="fside">' + fx(0.8, '<div class="fstep">📲 Le message arrive sur le WhatsApp de Pascal</div>') + fx(2.0, '<div class="fstep">🤖 L’accusé de réception part tout seul</div>') + fx(3.6, '<div class="fstep">👆 Appui long : <b>Copier</b>, ou <b>Partager vers Best Express</b></div>') + fx(5, '<div class="fbig">Temps pour Pascal : 3 secondes</div>') + '</div></div>';
   if (i === 1) return '<div class="fscene">' + fwin('Best Express › Cotations',
-    '<div class="fgrid"><div><div class="flab">🏢 ① Client</div>' + fx(0.5, '<span class="pick">✅ Nord Affrètement Services · Julie</span>') + '<div class="flab">💬 ② Message collé</div>' + fx(1.3, '<div class="fpaste">' + msg + '</div>') +
-    fx(2.2, '<span class="fbtn pulse">⚡ ③ Lire et chiffrer</span>') + fx(3, '<div class="ffacts">⬆ Rouen, port · ⬇ Rennes · 📦 8 palettes · 🕒 Jeudi matin · 🚚 Porteur 20 m³ · 460 km</div>') + '</div>' +
-    '<div class="fquote">' + fx(3.4, '<b>Coût de revient</b>') + fx(3.7, '<div class="fl"><span>⛽ Gazole, AdBlue, pneus, entretien</span><span>155 €</span></div>') + fx(3.9, '<div class="fl"><span>👤 Chauffeur (8 h)</span><span>222 €</span></div>') + fx(4.1, '<div class="fl"><span>🚚 Véhicule</span><span>60 €</span></div>') + fx(4.3, '<div class="fl"><span>🏢 Structure</span><span>31 €</span></div>') +
-    fx(4.7, '<div class="fkpis"><div class="r">🔻 Plancher<b>468 €</b></div><div class="g">🎯 Conseillé<b>585 €</b></div></div>') + fx(5.4, '<div class="fprice"><span>▼</span><b>585 €</b><span>▲</span></div><div class="fmarge">Marge 117 € (20 %) ✅</div>') + fx(6.2, '<span class="fbtn wa pulse">💬 Envoyer l’offre dans WhatsApp</span>') + '</div></div>') + '</div>';
+    '<div class="fgrid"><div><div class="flab">🏢 ① Client</div>' + fx(0.5, '<span class="pick">✅ Nord Affrètement Services · Julie</span>') + '<div class="flab">💬 ② Message collé</div>' + fx(1.2, '<div class="fpaste">' + msg + '</div>') +
+    fx(2, '<span class="fbtn pulse">⚡ ③ Lire et chiffrer</span>') + fx(2.7, '<div class="ffacts">⬆ Rouen, port · ⬇ Rennes · 📦 8 palettes · 🕒 Jeudi matin · 🚚 Porteur 20 m³ · 460 km</div>') +
+    fx(5.6, '<div class="fassign"><b>🪪 ④ Camion annoncé au client</b><div>🚚 <b>EF-456-GH</b> · Porteur 20 m³ hayon ★ <span class="req">obligatoire</span></div><div>👤 Chauffeur : <i>à préciser plus tard</i> <span class="opt">facultatif</span></div></div>', 'pop') + '</div>' +
+    '<div class="fquote">' + fx(3.1, '<b>Coût de revient</b>') + fx(3.3, '<div class="fl"><span>⛽ Gazole, AdBlue, pneus, entretien</span><span>155 €</span></div>') + fx(3.5, '<div class="fl"><span>👤 Chauffeur (8 h)</span><span>222 €</span></div>') + fx(3.7, '<div class="fl"><span>🚚 Véhicule</span><span>60 €</span></div>') + fx(3.9, '<div class="fl"><span>🏢 Structure</span><span>31 €</span></div>') +
+    fx(4.3, '<div class="fkpis"><div class="r">🔻 Plancher<b>468 €</b></div><div class="g">🎯 Conseillé<b>585 €</b></div></div>') + fx(4.9, '<div class="fprice"><span>▼</span><b>585 €</b><span>▲</span></div><div class="fmarge">Marge 117 € (20 %) ✅</div>') + fx(6.6, '<span class="fbtn wa pulse">💬 Envoyer l’offre dans WhatsApp</span>') + '</div></div>') + '</div>';
   if (i === 2) return '<div class="fscene">' + fphone('Julie · Nord Affrètement',
-    '<div class="wb in">' + msg + '<small>09:31</small></div>' + fx(0.6, '<div class="wb out">Bonjour Julie, voici notre proposition pour jeudi matin :<br>🚚 Porteur 20 m³ avec hayon<br>📦 8 palettes · Rouen, port → Rennes<br>💶 585 € HT, 30 min d’attente incluses<br>✅ Accepter en un clic : best-express.fr/d/wa-1<small>09:36 ✓✓</small></div>', 'pop') +
-    fx(2.6, '<div class="wb in">Ok c’est bon pour moi 👍 je t’envoie l’ordre par mail<small>09:39</small></div>', 'pop')) +
-    '<div class="fside">' + fx(0.8, '<div class="fstep">📤 L’outil ouvre la conversation de Julie, offre déjà écrite</div>') + fx(1.6, '<div class="fstep">👆 Pascal appuie sur <b>Envoyer</b></div>') + fx(2.8, '<div class="fstep">✅ Julie accepte</div>') + fx(4, '<div class="fbig">Demande → offre : 5 minutes au lieu de 17</div>') + '</div></div>';
-  if (i === 3) return '<div class="fscene">' + fwin('Boîte mail de Pascal › lue par l’outil',
+    '<div class="wb in">' + msg + '<small>09:31</small></div>' + fx(0.6, '<div class="wb out">Bonjour Julie, voici notre proposition pour jeudi matin :<br>🚚 Porteur 20 m³ avec hayon, immatriculé <b>EF-456-GH</b><br>📦 8 palettes · Rouen, port → Rennes<br>💶 585 € HT, 30 min d’attente incluses<small>09:36 ✓✓</small></div>', 'pop') +
+    fx(2.2, '<div class="wb in">Ok c’est bon 👍 je t’envoie l’ordre par mail avec l’immat<small>09:39</small></div>', 'pop')) +
+    '<div class="fside">' + fx(0.8, '<div class="fstep">📤 L’offre part avec l’<b>immatriculation</b> demandée par le client</div>') + fx(2.6, '<div class="fstep">👆 Pascal touche <b>« ✅ Le client a dit OK »</b></div>') +
+    fx(3.4, '<div class="fcard"><b>NA-2290 · Rouen → Rennes</b><br>jeudi 6h00 · EF-456-GH · chauffeur à choisir<br>' + fst('prov') + ' <small>en attente de l’ordre par mail</small></div>', 'pop') + fx(4.6, '<div class="fbig">Le camion est réservé tout de suite</div>') + '</div></div>';
+  if (i === 3) return '<div class="fscene">' + fwin('Boîte mail de Pascal › lue par l’IA de l’outil',
     fx(0.3, '<div class="fmail"><b>📧 Nord Affrètement Services</b> · Ordre d’affrètement N° NA-2290 <span class="pdf">📎 ordre_NA-2290.pdf</span></div>', 'pop') +
-    '<div class="fgrid"><div>' + fx(1, '<div class="fpdf"><b>ORDRE D’AFFRÈTEMENT</b><br>N° NA-2290<br>Chargement : Rouen, port, hangar 12<br>Jeudi 17/12 · 6h00<br>Livraison : Rennes, ZI Sud-Est<br>8 palettes · 4,2 t<br>Prix convenu : 585 € HT</div>') + '</div><div>' +
-    ['⬆ Chargement : Rouen, port, hangar 12', '🕒 Jeudi 17/12, 6h00', '⬇ Livraison : Rennes, ZI Sud-Est', '📦 8 palettes · 4,2 t', '💶 585 € HT = prix du devis ✅'].map(function (t, k) { return fx(1.8 + k * 0.45, '<div class="fok">✓ ' + t + '</div>'); }).join('') +
-    fx(4.3, '<div class="fdone">🔗 Rattaché au devis WA-1 · course NA-2290 créée</div>', 'pop') + '</div></div>') + '</div>';
-  if (i === 4) return '<div class="fscene">' + fwin('Best Express › Planning de demain',
-    '<div class="fgantt">' + ['Pascal ☢️', 'Julien', 'Sofiane', 'Yanis'].map(function (d, k) { return '<div class="fgl"><span>' + d + '</span><div class="fgb">' + (k === 0 ? '<i style="left:30%;width:25%">RL-ADR90</i>' : k === 2 ? '<i style="left:10%;width:35%">TN-0418</i>' : k === 3 ? '<i style="left:45%;width:30%">SF-5530</i>' : '') + (k === 1 ? '<i class="new" style="left:7%;width:48%">NA-2290 · Rouen → Rennes</i>' : '') + '</div></div>'; }).join('') + '<div class="fhours"><span>5h</span><span>8h</span><span>11h</span><span>14h</span><span>17h</span><span>20h</span></div></div>' +
-    '<div class="fgrid">' + fx(2.4, '<div class="wb out">📲 À Julien : jeudi 6h00 · NA-2290 · Rouen, port, hangar 12 → Rennes, ZI Sud-Est · EF-456-GH</div>', 'pop') + fx(3.4, '<div class="wb out">📧 À Julie : chauffeur Julien, camion EF-456-GH, chargement 6h00</div>', 'pop') + '</div>') + '</div>';
+    '<div class="fgrid"><div>' + fx(0.9, '<div class="fpdf"><b>ORDRE D’AFFRÈTEMENT</b><br>N° NA-2290 · réf. client OT-55812<br>Chargement : Rouen, port, hangar 12<br>Jeudi 17/12 · 6h00 · M. Durand<br>Livraison : Rennes, ZI Sud-Est<br>Jeudi 17/12 avant 12h · quai 4<br>8 palettes · 4,2 t · hayon<br>Véhicule : EF-456-GH<br>Prix convenu : 585 € HT</div>') + fx(5.8, '<div class="fbig">Saisie par Zoé : 0 min</div>') + '</div><div><div class="ffiche"><div class="fh">🤖 Fiche de la course remplie toute seule</div>' +
+    [['🔖 Réf. client', 'OT-55812'], ['⬆ Chargement', 'Rouen, port, hangar 12 · jeu. 6h00'], ['👤 Contact chargement', 'M. Durand'], ['⬇ Livraison', 'Rennes, ZI Sud-Est, quai 4 · avant 12h'], ['📦 Marchandise', '8 palettes · 4,2 t'], ['⚠️ Consignes', 'hayon obligatoire'], ['🚚 Camion', 'EF-456-GH = offre ✅'], ['💶 Prix', '585 € HT = devis ✅']].map(function (t, k) { return fx(1.6 + k * 0.38, '<div class="ffl"><span>' + t[0] + '</span><b>' + t[1] + '</b></div>'); }).join('') + '</div>' +
+    fx(4.9, '<div class="fdone">🔗 Rattachée au devis WA-1 · ' + fst('prov') + ' → ' + fst('val') + '</div>', 'pop') + '</div></div>') + '</div>';
+  if (i === 4) { var G = [['Julien', [['NA-2290 · Rouen → Rennes', 7, 48, 'val', 'ok']]], ['Sofiane', [['TN-0418', 10, 35, 'ok']]], ['Yanis', [['SF-5530', 45, 30, 'ok'], ['RL-7801', 80, 15, 'prov']]], ['Thomas', [['AM-7712', 20, 40, 'val', 'ok']]]];
+    return '<div class="fscene">' + fwin('Best Express › Planning de demain',
+    '<div class="flegend">' + fst('prov') + fst('val') + fst('ok') + fst('env') + '</div><div class="fgantt">' + G.map(function (g) { return '<div class="fgl"><span>' + g[0] + '</span><div class="fgb">' + g[1].map(function (b) { return '<i class="st-' + b[3] + (b[4] ? ' flip' : '') + '" style="left:' + b[1] + '%;width:' + b[2] + '%">' + b[0] + '</i>'; }).join('') + '</div></div>'; }).join('') + '<div class="fhours"><span>5h</span><span>8h</span><span>11h</span><span>14h</span><span>17h</span><span>20h</span></div></div>' +
+    fx(1.2, '<div class="fstep">👀 Pascal voit d’un coup d’œil : 🟡 attend l’ordre, 🔵 ordre reçu à vérifier, 🟢 prête</div>') + fx(2.4, '<span class="fbtn pulse">✅ Valider le planning et envoyer les missions</span>') +
+    '<div class="fgrid">' + fx(3.4, '<div class="wb out">📲 À Julien : jeudi 6h00 · NA-2290 · Rouen, port, hangar 12 → Rennes, ZI Sud-Est · EF-456-GH ' + fst('env') + '</div>', 'pop') + fx(4.2, '<div class="wb out">📧 À Julie : chauffeur Julien, camion EF-456-GH, chargement 6h00</div>', 'pop') + '</div>') + '</div>'; }
+  var TL = function (rows, d0) { return '<div class="ftl">' + rows.map(function (r, k) { return fx(d0 + k * 0.7, '<div class="ftli ' + (r[2] || '') + '"><i></i><span class="h">' + r[0] + '</span><span>' + r[1] + '</span></div>'); }).join('') + '</div>'; };
   if (i === 5) return '<div class="fscene">' + fphone('Mission · Julien',
-    '<div class="fmis"><b>NA-2290 · jeudi 17/12</b><br>⬆ Rouen, port, hangar 12 · 6h00<br>⬇ Rennes, ZI Sud-Est</div>' + fx(0.6, '<div class="fok">✓ Chargé à 6h12 · 8 palettes</div>') + fx(1.4, '<div class="fok">✓ En route</div>') + fx(2.2, '<div class="fok">✓ Livré à 10h48 · aucune réserve</div>') + fx(3, '<div class="fcmr flash">📷 CMR tamponnée photographiée</div>', 'pop') + fx(3.8, '<div class="fok">✓ Signature du destinataire</div>'), 'chauffeur') +
-    '<div class="fside">' + fx(1, '<div class="fstep">📍 Le client voit seulement sa course : chargé, en route, livré</div>') + fx(2.4, '<div class="fnotif">🔔 Best Express · <b>Livré à 10h48</b> · CMR disponible</div>', 'pop') + fx(4.2, '<div class="fbig">Zoé n’attend plus le retour du papier</div>') + '</div></div>';
+    '<div class="fmis"><b>NA-2290 · jeudi 17/12</b><br>⬆ Rouen, port, hangar 12 · 6h00<br>⬇ Rennes, ZI Sud-Est, quai 4</div>' + TL([['5h20', '✅ Mission lue'], ['5h25', '🚚 En route vers le chargement'], ['5h55', '📍 Arrivé au chargement'], ['6h00', '⏱️ Attente horodatée…', 'w'], ['6h12', '📦 Chargé · 8 palettes · photo'], ['6h13', '➡️ Départ vers la livraison']], 0.4), 'chauffeur') +
+    '<div class="fside">' + fx(1.2, '<div class="fstep">👆 Un gros bouton à chaque étape, rien à écrire</div>') + fx(3.2, '<div class="fstep">⏱️ L’attente au chargement est horodatée : facturable au client au-delà de 30 min</div>') + fx(4.4, '<div class="fnotif">🔔 Best Express · <b>NA-2290 chargée à 6h12</b></div>', 'pop') + fx(5.2, '<div class="fbig">Le client voit seulement sa course</div>') + '</div></div>';
+  if (i === 6) return '<div class="fscene">' + fphone('Mission · Julien',
+    '<div class="fmis"><b>NA-2290 · jeudi 17/12</b><br>⬇ Rennes, ZI Sud-Est, quai 4 · avant 12h</div>' + TL([['6h13', '🚚 En route vers la livraison'], ['10h35', '📍 Arrivé à la livraison'], ['10h48', '✅ Livré · aucune réserve'], ['10h49', '📷 CMR tamponnée photographiée', 'flash'], ['10h50', '✍️ Signature du destinataire'], ['11h00', '🏁 Course terminée · retour dépôt']], 0.4), 'chauffeur') +
+    '<div class="fside">' + fx(1.6, '<div class="fnotif">🔔 Best Express · <b>Livré à 10h48</b> · CMR disponible</div>', 'pop') + fx(3, '<div class="fstep">📎 La CMR arrive chez Zoé tout de suite</div>') + fx(4.4, '<div class="fbig">Zoé n’attend plus le retour du papier</div>') + '</div></div>';
   return '<div class="fscene">' + fwin('Best Express › Facturation',
-    '<div class="fgrid"><div>' + fx(0.4, '<div class="fok">📎 CMR archivée : Nord Affrètement › décembre › NA-2290</div>') + fx(1, '<div class="fok">📧 CMR envoyée à Julie</div>') + fx(1.6, '<div class="fok">🔎 Contrôle : prix ✓ CMR ✓ client ✓ → prête à facturer</div>') + fx(2.4, '<div class="fok">🧾 Facture de fin de mois 2026-362 · modèle identique à Dashdoc</div>') + fx(3.2, '<div class="fok">📨 Relance automatique à J+30 si impayé</div>') + '</div>' +
+    '<div class="fgrid"><div>' + fx(0.4, '<div class="fok">📎 CMR archivée : Nord Affrètement › décembre › NA-2290</div>') + fx(1, '<div class="fok">📧 CMR envoyée à Julie</div>') + fx(1.6, '<div class="fok">🔎 Contrôle : prix ✓ CMR ✓ client ✓ → prête à facturer</div>') + fx(2.4, '<div class="fok">🧾 Facture de fin de mois 2026-362 · modèle identique à Dashdoc</div>') + fx(3.2, '<div class="fok">🏦 Relevé bancaire importé : règlement pointé tout seul</div>') + '</div>' +
     fx(2.2, '<div class="finv"><b>Facture n° 2026-362</b><br>Nord Affrètement Services<br>Transport NA-2290 · Rouen → Rennes<div class="fl"><span>Total HT</span><span>585,00 €</span></div><div class="fl"><span>TVA 20 %</span><span>117,00 €</span></div><div class="fl"><b>Total TTC</b><b>702,00 €</b></div></div>', 'pop') + '</div>' +
     fx(4, '<div class="fend">⏱️ Gestion d’une course : <s>32 min</s> → <b>7 min</b></div>', 'pop')) + '</div>';
 }
@@ -1030,7 +1060,7 @@ function viewFilm() {
   var i = Math.max(0, Math.min(FILM.length - 1, ui.fi || 0)), F = FILM[i];
   clearTimeout(FILM_T); if (ui.fplay && !ui.fpause && i < FILM.length - 1) FILM_T = setTimeout(function () { if (route().space === 'film' && ui.fplay && !ui.fpause) { ui.fi = i + 1; render(); } }, 9000);
   return '<div class="film' + (ui.fpause ? ' paused' : '') + '"><div class="fhead"><div class="fsteps">' + FILM.map(function (f, k) { return '<button class="fsb ' + (k === i ? 'on' : k < i ? 'past' : '') + '" data-a="fgo" data-i="' + k + '"><span class="n">' + (k < i ? '✓' : k + 1) + '</span><span class="t">' + f[0] + ' ' + esc(f[1]) + '</span></button>'; }).join('<i class="fsep"></i>') + '</div></div>' +
-    '<div class="fctl"><button class="btn" data-a="filmquit">✕ Quitter</button><button class="btn ' + (ui.fpause ? 'p' : '') + '" data-a="fpause">' + (ui.fpause ? '▶ Reprendre' : '⏸ Pause') + '</button><label class="muted"><input type="checkbox" data-f="fauto"' + (ui.fplay ? ' checked' : '') + '> Passer seul à l’étape suivante (9 s)</label><button class="btn s" data-a="fgo" data-i="' + i + '">↻ Rejouer l’étape</button><span class="sp"></span><small class="muted">Barre d’espace = pause · flèches ← → = étapes</small><a class="btn s" href="#/exploitation/jour">✕ Quitter</a></div>' +
+    '<div class="fctl"><button class="btn ' + (ui.fpause ? 'p' : '') + '" data-a="fpause">' + (ui.fpause ? '▶ Reprendre' : '⏸ Pause') + '</button><label class="muted"><input type="checkbox" data-f="fauto"' + (ui.fplay ? ' checked' : '') + '> Passer seul à l’étape suivante (9 s)</label><button class="btn s" data-a="fgo" data-i="' + i + '">↻ Rejouer l’étape</button><span class="sp"></span><small class="muted">Barre d’espace = pause · flèches ← → = étapes</small><a class="btn s" href="#/exploitation/jour">✕ Quitter</a></div>' +
     '<div class="ftitle"><span class="fnum">' + (i + 1) + '/' + FILM.length + '</span><div><h2>' + F[0] + ' ' + F[1] + '</h2><p>' + F[2] + '</p></div></div>' +
     '<div class="fstage" data-k="' + i + '-' + (ui.fk || 0) + '">' + filmScene(i) + '</div>' +
     '<div class="fnav"><button class="btn" data-a="fgo" data-i="' + (i - 1) + '"' + (i ? '' : ' disabled') + '>← Précédent</button><a class="muted" href="' + F[3] + '">Voir cet écran dans l’outil ›</a>' + (i < FILM.length - 1 ? '<button class="btn p" data-a="fgo" data-i="' + (i + 1) + '">Suivant →</button>' : '<a class="btn p" href="#/exploitation/jour">Terminer</a>') + '</div>' +
@@ -1301,7 +1331,7 @@ function _noop() {
 }
 function waOfferModal(r) {
   var cl = CLIENTS[r.cli], vlab = { T1: 'Fourgon 12 m³', T2: 'Porteur 20 m³ avec hayon', FR: 'Frigorifique 20 m³' };
-  var txt = waTxt('offre').replace('{contact}', cl.contact).replace('{vehicule}', vlab[r.veh]).replace('{marchandise}', r.goods).replace('{depart}', r.from).replace('{arrivee}', r.to).replace('{quand}', r.when).replace('{prix}', eur(r.price)).replace('{lien}', 'best-express.fr/d/' + r.id.toLowerCase());
+  var txt = waTxt('offre').replace('{contact}', cl.contact).replace('{vehicule}', vlab[r.veh] + vehAnnounce(r)).replace('{marchandise}', r.goods).replace('{depart}', r.from).replace('{arrivee}', r.to).replace('{quand}', r.when).replace('{prix}', eur(r.price)).replace('{lien}', 'best-express.fr/d/' + r.id.toLowerCase());
   var num = '33' + TEL[r.cli].replace(/\s/g, '').slice(1);
   return '<h3>💬 Retour dans la conversation de ' + cl.contact + '</h3><p class="muted" style="margin-top:0">Le bouton ouvre WhatsApp sur la conversation déjà ouverte avec ce client (lien wa.me + numéro reconnu), le message est déjà écrit. Pascal n’a plus qu’à appuyer sur Envoyer.</p>' +
     '<div class="wachat"><div class="wah">👤 ' + cl.contact + ' · ' + cliNom(r.cli) + '<br><small>' + TEL[r.cli] + '</small></div>' +
@@ -1336,7 +1366,7 @@ function mobileQuote(r) {
   return back + '<div class="mq"><div class="row"><b style="font-size:17px">' + cliNom(r.cli) + '</b><span class="sp"></span>' + (isPending(r) ? '<span class="pill chrono ' + chronoCls(r) + '" data-ts="' + r.ts + '">⏱️ ' + chronoTxt(Date.now() - r.ts) + '</span>' : '') + '</div>' +
     (r.text ? '<div class="bub">' + esc(r.text) + '<small>' + r.at + '</small></div>' : '') +
     '<div class="mfacts"><div>⬆ ' + esc(r.from) + '</div><div>⬇ ' + esc(r.to) + '</div><div>🕒 ' + esc(r.when) + ' · 📦 ' + esc(r.goods) + '</div><div>🚚 <select data-f="req.veh" data-id="' + r.id + '">' + ['T1', 'T2', 'FR'].map(function (v) { return '<option value="' + v + '"' + (r.veh === v ? ' selected' : '') + '>' + vlab[v] + '</option>'; }).join('') + '</select> · ' + r.km + ' km</div><div><label><input type="checkbox" data-f="req.veille" data-id="' + r.id + '"' + (r.veille ? ' checked' : '') + '> 📦 Enlèvement la veille (nuit au dépôt)</label></div></div>' + circuitHtml(r) +
-    priceStep(r, true) + flowSteps(r) +
+    priceStep(r, true) + assignBox(r, true) + flowSteps(r) +
     '<div class="chips"><span class="' + (m < 0 ? 'bad' : pct < p.marge ? 'mid' : 'ok') + '">Marge ' + eur(m) + ' · ' + pct + ' %</span><span>Plancher ' + eur(k.total) + '</span><span>Grille ' + eur(g.total) + '</span></div>' +
     (rt !== 1 ? '<div class="mlearn">🧠 Pascal corrige ce client de ' + (rt > 1 ? '+' : '') + num((rt - 1) * 100, 1) + ' % en moyenne. ' + (r.price !== learnedPrice(r) ? '<button class="btn s" data-a="price" data-id="' + r.id + '" data-d="appris">Prix appris : ' + eur(learnedPrice(r)) + '</button>' : 'Prix appris appliqué.') + '</div>' : '') +
     '<div class="mrule ' + (w.length ? 'o' : 'g') + '">' + (w.length ? '⏸️ Pascal valide : ' + w.join(', ') : '✅ Zoé peut l’envoyer seule si besoin') + '</div>' +
@@ -1597,7 +1627,7 @@ function viewDemo() {
 /* ---------- Actions ---------- */
 function reqById(id) { return S.requests.filter(function (x) { return x.id === id; })[0]; }
 function invByN(n) { return S.invoices.filter(function (x) { return x.n === n; })[0]; }
-function newPlanCourse(o) {
+function planBest(o) {
   var dur = Math.max(1.5, Math.round((o.km / 65 + 1) * 4) / 4), P = planCourses(), best = null;
   [15, 13, 9, 7].forEach(function (st) {
     act(DRIVERS).forEach(function (d) {
@@ -1610,6 +1640,10 @@ function newPlanCourse(o) {
       if (v && (!best || e0 - s0 < best.amp)) best = { d: d, v: v, st: st, amp: e0 - s0 };
     });
   });
+  return { best: best, dur: dur };
+}
+function newPlanCourse(o) {
+  var PB = planBest(o), best = PB.best, dur = PB.dur;
   var base = { docs: {}, wait: 0, waitLog: [], reserve: '', bill: null, date: TOMORROW, st: 'confirmee', plan: true, dur: dur };
   var c = best ? Object.assign(base, { start: best.st, drv: best.d, veh: best.v, why: 'Proposé : ' + DRIVERS[best.d].nom + ' est libre, amplitude ' + hh(best.amp) }, o)
     : Object.assign(base, { start: 7, drv: null, veh: null, sub: { partner: 'Transports Partenaire Vexin', cost: Math.round(o.price * 0.82) }, why: 'Aucun livreur libre : sous-traitance proposée' }, o);
@@ -1789,6 +1823,15 @@ var A = {
       cN.drv = act(DRIVERS).filter(function (d) { return d !== 'pascal' && free('drv', d); })[0] || null;
       cN.veh = act(VEH).filter(function (k) { return VEH[k].type === (r.veh || 'T2') && !VEH[k].adr && free('veh', k); })[0] || act(VEH).filter(function (k) { return VEH[k].type === 'T2' && free('veh', k); })[0] || null; cN.sub = null;
       cN.why = 'Livraison tôt : marchandise chargée la veille · ' + (cN.drv ? DRIVERS[cN.drv].nom + ' libre de 6h à ' + hh(e3) : 'aucun chauffeur libre : à choisir'); } }
+    var orig = cN ? { veh: cN.veh, drv: cN.drv, sub: cN.sub, start: cN.start, why: cN.why } : null, clash = false;
+    if (cN && r.vehId && VEH[r.vehId]) { cN.veh = r.vehId; cN.sub = null;
+      var Po = planCourses().filter(function (c) { return c !== cN; }), fr = function (f, v, st) { return !Po.some(function (c) { return c[f] === v && c.start < st + cN.dur && c.start + c.dur > st; }); };
+      if (!cN.veille && !fr('veh', r.vehId, cN.start)) { var st2 = vehFreeStart(r.vehId, cN.dur, cN); if (st2 != null) cN.start = st2; }
+      if (!r.drvId && cN.drv && !fr('drv', cN.drv, cN.start)) cN.drv = act(DRIVERS).filter(function (d) { return d !== 'pascal' && fr('drv', d, cN.start); })[0] || null;
+      clash = !cN.veille && !fr('veh', r.vehId, cN.start); }
+    if (cN && r.drvId && DRIVERS[r.drvId]) { cN.drv = r.drvId; cN.sub = null; }
+    if (clash) { Object.assign(cN, orig); cN.why = '⚠️ ' + VEH[r.vehId].immat + ' annoncé au client mais pris toute la journée : ' + (orig.sub ? 'sous-traitance proposée' : 'autre camion proposé') + ', prévenir le client du changement d’immatriculation'; }
+    else if (cN && (r.vehId || r.drvId)) cN.why = 'Annoncé au client dans l’offre : ' + (r.vehId ? VEH[r.vehId].immat : '') + (r.drvId ? ', ' + DRIVERS[r.drvId].nom : ', chauffeur à préciser') + (cN.veille ? ' · livraison tôt, chargé la veille' : '');
     if (r.veille) { var nd = nearestDrv(r.from); (S.pickups = S.pickups || []).push({ id: id + '-E', course: id, cli: r.cli, from: r.from, goods: r.goods, drv: nd.d, why: DRIVERS[nd.d].nom + ' est le plus proche (finit à ' + nd.from + ', ' + nd.dist + ' km du chargement)' }); }
     r.st = 'acceptee'; r.course = id;
     commit('Accord de ' + cliNom(r.cli) + ' : course ' + id + (cN && cN.prov ? ' créée en provisoire (en attente de l’ordre par mail)' : ' créée') + (r.veille ? ' · enlèvement à faire aujourd’hui' : ''), { who: cliNom(r.cli), txt: 'Devis accepté (' + eur(r.price) + ' HT). Course ' + id + ' créée dans le planning, confirmation envoyée.' });
@@ -1908,6 +1951,7 @@ document.addEventListener('change', function (e) {
     var r = reqById(el.dataset.id), k = f.slice(4);
     r[k] = el.type === 'checkbox' ? el.checked : (k === 'km' ? Number(el.value) : el.value);
     if (k === 'km') r.kmManual = true;
+    if (k === 'vehId' || k === 'drvId') { ui.chiffrage = r.id; commit(k === 'vehId' && r.vehId ? 'Camion ' + VEH[r.vehId].immat + ' annoncé dans l’offre' : null); return; }
     if (k === 'veille') { var C2 = circuit(r); if (C2) r.km = C2.km; else r.km += r.veille ? 60 : -60; }
     if (r.clientPrice == null) { r.price = learnedPrice(r); r.suggest = r.price; }
     ui.chiffrage = r.id; commit(); return;
