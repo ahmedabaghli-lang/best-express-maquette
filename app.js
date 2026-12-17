@@ -329,7 +329,8 @@ function go(h) { location.hash = h; }
 var PREF = (function () { try { return JSON.parse(localStorage.getItem('bx-pref')) || {}; } catch (e) { return {}; } })();
 if (!PREF.view) PREF.view = 'pc'; if (!PREF.persona) PREF.persona = 'pascal';
 function savePref() { try { localStorage.setItem('bx-pref', JSON.stringify(PREF)); } catch (e) {} }
-function isTel() { return PREF.view === 'tel' && !EMBED; }
+function isMob() { return window.innerWidth < 760 && !EMBED; }
+function isTel() { return (PREF.view === 'tel' || isMob()) && !EMBED; }
 var ICO = {
   home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   euro: '<path d="M17 6.5A7 7 0 1 0 17 17.5M4 10h9M4 14h9"/>',
@@ -381,7 +382,7 @@ function appHead(title, sub, withBell) {
     '</header>' + (ui.bell && withBell ? '<div class="bellbox">' + (B.length ? B.map(function (x) { return '<div class="bi"><span>' + x[0] + '</span><div><b>' + esc(x[1]) + '</b><br><small>' + esc(x[2]) + '</small></div><button class="btn s" data-a="' + x[3] + '" ' + (x[3] === 'go' ? 'data-h="' + x[4] + '"' : 'data-id="' + x[4] + '"') + '>Voir</button></div>'; }).join('') : '<p class="muted">Rien en attente 👍</p>') + '</div>' : '');
 }
 function pageHead(title, extra) { return '<div class="phead"><div><small class="muted">Mardi 15 décembre · ' + S.clock + '</small><h1>' + title + '</h1></div><span class="sp"></span>' + (extra || '') + '</div>'; }
-function phone(inner, tabs) { return '<div class="devwrap"><div class="device"><div class="notch"></div><div class="dscreen">' + inner + '</div>' + (tabs ? '<nav class="tabbar">' + tabs + '</nav>' : '') + '</div></div>'; }
+function phone(inner, tabs) { return '<div class="devwrap' + (isMob() ? ' real' : '') + '"><div class="device"><div class="notch"></div><div class="dscreen">' + inner + '</div>' + (tabs ? '<nav class="tabbar">' + tabs + '</nav>' : '') + '</div></div>'; }
 function clientShell(cli, tab) {
   var inner = viewClient(cli, tab);
   if (!isTel() || !CLIENTS[cli]) return appHead('Espace client', CLIENTS[cli] ? CLIENTS[cli].nom : 'donneurs d’ordre', false) + '<div class="wrap">' + inner + '</div>';
@@ -434,9 +435,13 @@ function viewExploit(tab) {
   var extra = tab === 'demandes' && !isTel() ? '<button class="btn" data-a="simform">' + ic('plus') + ' Simuler une demande du formulaire</button>' : '';
   var body = (tab === 'demandes' && isTel() ? '' : pageHead(tab === 'jour' ? 'Bonjour ' + (PREF.persona === 'zoe' ? 'Zoé' : 'Pascal') : nav[1], extra)) + (F[tab] || exHome)();
   if (isTel()) {
-    var TB = [['jour', 'home', 'Accueil'], ['demandes', 'euro', 'Cotations'], ['planning', 'cal', 'Planning'], ['facturation', 'doc', 'Factures'], ['parc', 'truck', 'Parc']];
-    return phone('<div class="mhead"><img src="logo.svg" alt=""><b>Exploitation</b><span class="sp"></span><button class="bell" data-a="bell">' + ic('bell') + (bellItems().length ? '<span class="bn">' + bellItems().length + '</span>' : '') + '</button></div>' + (ui.bell ? '<div class="bellbox m">' + bellItems().map(function (x) { return '<div class="bi"><span>' + x[0] + '</span><div><b>' + esc(x[1]) + '</b><br><small>' + esc(x[2]) + '</small></div></div>'; }).join('') + '</div>' : '') + '<div class="mbody">' + body + '</div>',
-      TB.map(function (t) { return '<a href="#/exploitation/' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + ic(t[1]) + '<span>' + t[2] + '</span>' + (N[t[0]] ? '<i>' + N[t[0]] + '</i>' : '') + '</a>'; }).join(''));
+    var TB = [['jour', 'home', 'Accueil'], ['demandes', 'euro', 'Cotations'], ['planning', 'cal', 'Planning'], ['facturation', 'doc', 'Factures']];
+    var MORE = EXNAV.filter(function (n) { return !TB.some(function (t) { return t[0] === n[0]; }); }), inMore = MORE.some(function (n) { return n[0] === tab; }), nMore = MORE.reduce(function (a, n) { return a + (N[n[0]] || 0); }, 0);
+    var sheet = ui.more ? '<div class="msheet-bg" data-a="more"></div><div class="msheet"><div class="mgrip"></div><b class="mst">Toutes les rubriques</b>' + MORE.map(function (n) { return '<a href="#/exploitation/' + n[0] + '" data-a="morego" class="' + (tab === n[0] ? 'on' : '') + '">' + ic(n[2]) + '<span>' + n[1] + '</span>' + (N[n[0]] ? '<i>' + N[n[0]] + '</i>' : '') + '<em>›</em></a>'; }).join('') +
+      '<b class="mst">Autres espaces</b><a href="#/client/na/suivi" data-a="morego">🏢 <span>Espace client</span><em>›</em></a><a href="#/livreur/mehdi" data-a="morego">🚚 <span>Espace livreur</span><em>›</em></a>' +
+      '<b class="mst">Démo</b><a data-a="filmstart">▶️ <span>Démo guidée</span><em>›</em></a><a data-a="help">❓ <span>Aide</span><em>›</em></a><a data-a="reset">↺ <span>Remettre à zéro</span><em>›</em></a></div>' : '';
+    return phone('<div class="mhead"><img src="logo.svg" alt=""><b>Exploitation</b><span class="sp"></span><button class="bell" data-a="bell">' + ic('bell') + (bellItems().length ? '<span class="bn">' + bellItems().length + '</span>' : '') + '</button></div>' + (ui.bell ? '<div class="bellbox m">' + bellItems().map(function (x) { return '<div class="bi"><span>' + x[0] + '</span><div><b>' + esc(x[1]) + '</b><br><small>' + esc(x[2]) + '</small></div></div>'; }).join('') + '</div>' : '') + '<div class="mbody">' + body + '</div>' + sheet,
+      TB.map(function (t) { return '<a href="#/exploitation/' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + ic(t[1]) + '<span>' + t[2] + '</span>' + (N[t[0]] ? '<i>' + N[t[0]] + '</i>' : '') + '</a>'; }).join('') + '<a data-a="more" class="' + (inMore || ui.more ? 'on' : '') + '"><span class="burger">☰</span><span>' + (inMore ? (EXNAV.filter(function (n) { return n[0] === tab; })[0] || [0, 'Plus'])[1].split(' ')[0] : 'Plus') + '</span>' + (nMore ? '<i>' + nMore + '</i>' : '') + '</a>');
   }
   return appHead('Exploitation', 'Pascal et Zoé', true) + '<div class="app"><aside class="side"><nav>' + EXNAV.map(function (n) { return '<a href="#/exploitation/' + n[0] + '" class="' + (tab === n[0] ? 'on' : '') + '">' + ic(n[2]) + '<span>' + n[1] + '</span>' + (N[n[0]] ? '<i>' + N[n[0]] + '</i>' : '') + '</a>'; }).join('') + '</nav>' +
     '<div class="sidefoot"><small>Prochaine étape</small><b>Planning du soir à 18h</b></div></aside><main class="main">' + body + '</main></div>';
@@ -1653,6 +1658,8 @@ function newPlanCourse(o) {
 var A = {
   go: function (el) { ui.bell = false; go(el.dataset.h); },
   reset: function () { localStorage.removeItem(KEY); load(); ui = { modal: '', sel: null, chiffrage: null, prefill: null, sigData: null }; commit('Démo remise à zéro'); if (isDemo()) location.reload(); },
+  more: function () { ui.more = !ui.more; render(); },
+  morego: function (el) { ui.more = false; var h = el.getAttribute('href'); if (location.hash === h) render(); else location.hash = h; },
   closemodal: function () { ui.modal = ''; render(); },
   step: function () {
     var st = tourSteps()[S.tourStep]; if (!st) return;
@@ -1964,7 +1971,8 @@ document.addEventListener('change', function (e) {
     ui.sel = cc.id; commit(); return;
   }
 });
-window.addEventListener('hashchange', function () { if (!ui.keepModal) ui.modal = ''; ui.keepModal = false; ui.bell = false; render(); window.scrollTo(0, 0); });
+var RZ = isMob(); window.addEventListener('resize', function () { if (isMob() !== RZ) { RZ = isMob(); render(); } });
+window.addEventListener('hashchange', function () { if (!ui.keepModal) ui.modal = ''; ui.keepModal = false; ui.bell = false; ui.more = false; render(); window.scrollTo(0, 0); });
 
 load(); render();
 })();
