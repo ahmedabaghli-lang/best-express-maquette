@@ -495,3 +495,10 @@ table.sheet input[type=checkbox]{width:17px;height:17px;cursor:pointer}
 .gscroll .gantt .hrs,.gscroll .gantt .ln{grid-template-columns:86px 1fr}
 .gscroll .gantt .who{border:0;border-right:1px solid var(--ligne);border-radius:0;padding:6px;display:block;font-size:12px;position:sticky;left:0;background:#fff;z-index:2}
 .gscroll .gantt .who small{display:block}
+/* v19 glisser sur mobile */
+.pgrip{touch-action:none;cursor:grab;font-size:22px;line-height:1;color:#8a96a3;padding:2px 8px 2px 0;user-select:none;-webkit-user-select:none}
+.pghost{position:fixed;z-index:99;pointer-events:none;opacity:.92;transform:scale(1.03);box-shadow:0 10px 30px rgba(0,0,0,.25)!important}
+.pmc.pdragging{opacity:.35}
+.pmc.dropb{box-shadow:0 -4px 0 #1E6FA3,0 1px 4px rgba(0,0,0,.08)}.pmc.dropa{box-shadow:0 4px 0 #1E6FA3,0 1px 4px rgba(0,0,0,.08)}
+.pmg.dropg{outline:2px dashed #1E6FA3;outline-offset:4px;border-radius:10px}
+.pmg{min-height:40px}

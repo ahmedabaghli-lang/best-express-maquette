@@ -675,10 +675,10 @@ function planStatus(c) { return c.prov ? ['🟡 Provisoire · attend l’ordre',
 function planMobile(P, issues) {
   var G = act(DRIVERS).map(function (d) { return [d, DRIVERS[d].nom + (DRIVERS[d].adr ? ' ☢️' : ''), P.filter(function (c) { return c.drv === d && !c.sub; })]; });
   G.push(['', '❓ Chauffeur à choisir', P.filter(function (c) { return !c.drv && !c.sub; })], ['sub', '🤝 Sous-traitance', P.filter(function (c) { return c.sub; })]);
-  return '<div class="pmob">' + G.filter(function (g) { return g[2].length || (g[0] && g[0] !== 'sub'); }).map(function (g) {
-    return '<div class="pmg"><div class="pmh"><b>' + g[1] + '</b><small class="muted">' + (g[2].length ? g[2].length + ' course' + (g[2].length > 1 ? 's' : '') + ' · ' + hh(g[2][0].start) + ' → ' + hh(Math.max.apply(null, g[2].map(function (c) { return c.start + c.dur; }))) : 'disponible') + '</small></div>' +
+  return '<p class="note" style="margin:0 0 6px">✋ Maintenez ⠿ et glissez une course vers le haut ou le bas : changez son ordre ou son chauffeur, les heures se recalent seules.</p><div class="pmob">' + G.filter(function (g) { return g[2].length || (g[0] && g[0] !== 'sub'); }).map(function (g) {
+    return '<div class="pmg" data-pdrv="' + g[0] + '"><div class="pmh"><b>' + g[1] + '</b><small class="muted">' + (g[2].length ? g[2].length + ' course' + (g[2].length > 1 ? 's' : '') + ' · ' + hh(g[2][0].start) + ' → ' + hh(Math.max.apply(null, g[2].map(function (c) { return c.start + c.dur; }))) : 'disponible') + '</small></div>' +
       g[2].map(function (c) { var st = planStatus(c), bad = issues.filter(function (i) { return i.id === c.id && i.lvl === 'r'; })[0];
-        return '<div class="pmc' + (bad ? ' bad' : '') + '" style="border-left-color:' + (COLORS[c.cli] || '#90C3E3') + '"><div class="row"><b class="pmt">' + hh(c.start) + ' → ' + hh(c.start + c.dur) + '</b><span class="sp"></span><span class="fst ' + st[1] + '">' + st[0] + '</span></div>' +
+        return '<div class="pmc' + (bad ? ' bad' : '') + '" data-pid="' + c.id + '" style="border-left-color:' + (COLORS[c.cli] || '#90C3E3') + '"><div class="row"><span class="pgrip" title="Maintenir et glisser">⠿</span><b class="pmt">' + hh(c.start) + ' → ' + hh(c.start + c.dur) + '</b><span class="sp"></span><span class="fst ' + st[1] + '">' + st[0] + '</span></div>' +
           '<div><b>' + c.id + '</b> · ' + esc(cliNom(c.cli)) + '</div><div class="muted">⬆ ' + esc(c.from) + '<br>⬇ ' + esc(c.to) + '</div>' +
           (c.sub ? '<div>🤝 ' + esc(c.sub.partner) + '</div>' : '<div class="row pmsel"><select data-f="plan.drv" data-id="' + c.id + '"><option value="">👤 à choisir</option>' + act(DRIVERS).map(function (d) { return '<option value="' + d + '"' + (c.drv === d ? ' selected' : '') + '>👤 ' + DRIVERS[d].nom + '</option>'; }).join('') + '</select><select data-f="plan.veh" data-id="' + c.id + '"><option value="">🚚 à choisir</option>' + act(VEH).map(function (v) { return '<option value="' + v + '"' + (c.veh === v ? ' selected' : '') + '>🚚 ' + VEH[v].immat + '</option>'; }).join('') + '</select></div>') +
           (bad ? '<div class="pmw">⛔ ' + esc(bad.txt) + '</div>' : '') + '</div>'; }).join('') + '</div>'; }).join('') + '</div>';
@@ -1990,6 +1990,39 @@ document.addEventListener('change', function (e) {
     ui.sel = cc.id; commit(); return;
   }
 });
+(function () {
+  var D = null;
+  function at(x, y) { D.ghost.style.display = 'none'; var e = document.elementFromPoint(x, y); D.ghost.style.display = ''; return e; }
+  function mark(x, y) {
+    document.querySelectorAll('.pmc.dropb,.pmc.dropa,.pmg.dropg').forEach(function (n) { n.classList.remove('dropb', 'dropa', 'dropg'); });
+    var e = at(x, y), card = e && e.closest('.pmc'), grp = e && e.closest('.pmg'); D.target = null;
+    if (card && card.dataset.pid !== D.id) { var r = card.getBoundingClientRect(), before = y < r.top + r.height / 2; card.classList.add(before ? 'dropb' : 'dropa'); D.target = { drv: card.closest('.pmg').dataset.pdrv, ref: card.dataset.pid, before: before }; }
+    else if (grp) { grp.classList.add('dropg'); D.target = { drv: grp.dataset.pdrv, ref: null }; }
+  }
+  document.addEventListener('pointerdown', function (e) {
+    var g = e.target.closest('.pgrip'); if (!g) return;
+    var card = g.closest('.pmc'); e.preventDefault();
+    var r = card.getBoundingClientRect(), gh = card.cloneNode(true); gh.classList.add('pghost'); gh.style.width = r.width + 'px'; gh.style.left = r.left + 'px'; gh.style.top = r.top + 'px'; document.body.appendChild(gh);
+    card.classList.add('pdragging'); D = { id: card.dataset.pid, ghost: gh, dy: e.clientY - r.top, card: card, y: e.clientY };
+    if (navigator.vibrate) try { navigator.vibrate(15); } catch (x) {}
+  });
+  document.addEventListener('pointermove', function (e) {
+    if (!D) return; e.preventDefault(); D.y = e.clientY; D.ghost.style.top = (e.clientY - D.dy) + 'px'; mark(e.clientX, e.clientY);
+    var H = window.innerHeight; if (e.clientY < 90) window.scrollBy(0, -14); else if (e.clientY > H - 110) window.scrollBy(0, 14);
+  }, { passive: false });
+  function end() {
+    if (!D) return; var t = D.target, id = D.id; D.ghost.remove(); D.card.classList.remove('pdragging'); D = null;
+    document.querySelectorAll('.dropb,.dropa,.dropg').forEach(function (n) { n.classList.remove('dropb', 'dropa', 'dropg'); });
+    if (!t || t.drv === 'sub') return;
+    var c = byId(id), drv = t.drv || null, P = planCourses().filter(function (x) { return x.drv === drv && !x.sub && x !== c; }).sort(function (a, b) { return a.start - b.start; });
+    var i = t.ref ? P.findIndex(function (x) { return x.id === t.ref; }) + (t.before ? 0 : 1) : P.length;
+    P.splice(i, 0, c); var t0 = Math.min.apply(null, P.map(function (x) { return x.start; }));
+    if (drv !== null) { var cur = t0; P.forEach(function (x) { x.start = cur; cur = Math.round((x.start + x.dur + 0.5) * 4) / 4; }); }
+    var old = c.drv; c.drv = drv; c.sub = null; c.why = 'Déplacé par Pascal sur téléphone';
+    commit(c.id + (drv ? ' → ' + DRIVERS[drv].nom + ' à ' + hh(c.start) : ' → chauffeur à choisir') , old !== drv ? { who: 'Pascal', txt: c.id + ' confiée à ' + (drv ? DRIVERS[drv].nom : '« à choisir »') + ', heures recalées.' } : null);
+  }
+  document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
+})();
 var RZ = isMob(); window.addEventListener('resize', function () { if (isMob() !== RZ) { RZ = isMob(); render(); } });
 window.addEventListener('hashchange', function () { if (!ui.keepModal) ui.modal = ''; ui.keepModal = false; ui.bell = false; ui.more = false; render(); window.scrollTo(0, 0); });
 
