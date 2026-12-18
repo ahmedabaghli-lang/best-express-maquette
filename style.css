@@ -515,3 +515,11 @@ table.sheet input[type=checkbox]{width:17px;height:17px;cursor:pointer}
 .rtrack .steps{margin:8px 0}
 .rtl{font-size:13px;display:grid;gap:4px;margin-top:6px}
 .rtrack .steps{flex-wrap:nowrap}.rtrack .steps .s{min-width:0;font-size:11px}
+/* v22 : photos livreur */
+.photoc .phbtn{display:block;text-align:center;cursor:pointer;margin:6px 0}
+.phs{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.phs .ph{border:1px solid var(--ligne);background:#fff;border-radius:10px;padding:4px;width:104px;cursor:pointer;text-align:left}
+.phs .ph img{width:100%;height:70px;object-fit:cover;border-radius:6px;display:block}
+.phs .ph .noimg{display:block;height:70px;line-height:70px;text-align:center;font-size:26px;background:#f1f4f7;border-radius:6px}
+.phs .ph small{display:block;font-size:10.5px;line-height:1.25;margin-top:3px}
+.phchip{border:0;cursor:pointer;font:inherit;font-size:11px}

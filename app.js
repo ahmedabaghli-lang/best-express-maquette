@@ -310,7 +310,42 @@ function docSvg(kind, ok) {
   if (kind === 'photo') return '<svg width="70" height="54" viewBox="0 0 70 54" aria-hidden="true"><rect x="1" y="1" width="68" height="52" rx="4" fill="#eaf4fb"/><rect x="10" y="22" width="22" height="20" fill="#c9a26a"/><rect x="36" y="22" width="22" height="20" fill="#b88f55"/><rect x="8" y="42" width="52" height="5" fill="#8a6a3c"/><circle cx="56" cy="11" r="5" fill="#F2B81E"/></svg>';
   return '<svg width="70" height="54" viewBox="0 0 70 54" aria-hidden="true"><rect x="1" y="1" width="68" height="52" rx="4" fill="#fff" stroke="#9aa4ae"/><path d="M10 36 q8 -14 14 0 t14 -4 t14 4 t8 -6" stroke="#1E6FA3" stroke-width="2" fill="none"/><line x1="8" y1="44" x2="62" y2="44" stroke="#cfd5db"/></svg>';
 }
-function docsBlock(c) {
+var PHK = { cmr: '📄 CMR tamponnée', charg: '📦 Chargement', liv: '✅ Livraison', dmg: '⚠️ Dommage' };
+function photosOf(c) { return (S.photos || []).map(function (p, i) { p.i = i; return p; }).filter(function (p) { return p.cid === c.id; }); }
+function photoThumbs(c) { var L = photosOf(c); return L.length ? '<div class="phs">' + L.map(function (p) { return '<button class="ph" data-a="phview" data-i="' + p.i + '">' + (p.data ? '<img src="' + p.data + '" alt="">' : '<span class="noimg">📷</span>') + '<small>' + PHK[p.k] + ' · ' + p.at + '</small></button>'; }).join('') + '</div>' : ''; }
+function photoChip(c) { var n = photosOf(c).length; return n ? ' <button class="pill st-ciel phchip" data-a="phlist" data-id="' + c.id + '">📷 ' + n + '</button>' : ''; }
+function photoCard(d, L) {
+  if (!L.length) return '';
+  return '<div class="stop photoc"><b>📷 Prendre une photo</b><div class="row" style="gap:6px;margin:6px 0;flex-wrap:wrap"><select id="ph-c">' + L.map(function (c) { return '<option value="' + c.id + '"' + (ui.phc === c.id ? ' selected' : '') + '>' + c.id + '</option>'; }).join('') + '</select><select id="ph-k">' + Object.keys(PHK).map(function (k) { return '<option value="' + k + '">' + PHK[k] + '</option>'; }).join('') + '</select></div>' +
+    '<label class="bigbtn b phbtn">📷 Photo<input type="file" accept="image/*" capture="environment" data-f="photo" data-d="' + d + '" style="display:none"></label>' +
+    '<small class="muted">Ouvre l’appareil photo du téléphone. La photo part tout de suite sur la fiche de course (Pascal, Zoé), la CMR tamponnée débloque la facture.</small>' +
+    L.map(photoThumbs).join('') + '</div>';
+}
+function photoTake(el) {
+  var file = el.files && el.files[0]; if (!file) return;
+  var cid = document.getElementById('ph-c').value, k = document.getElementById('ph-k').value, d = el.dataset.d, fr = new FileReader(); ui.phc = cid;
+  fr.onload = function () {
+    var im = new Image(); im.onload = function () {
+      var sc = Math.min(1, 720 / Math.max(im.width, im.height)), cv = document.createElement('canvas'); cv.width = Math.round(im.width * sc); cv.height = Math.round(im.height * sc);
+      cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+      photoSave(cid, k, d, cv.toDataURL('image/jpeg', 0.6));
+    }; im.onerror = function () { photoSave(cid, k, d, ''); }; im.src = fr.result;
+  }; fr.readAsDataURL(file);
+}
+function photoSave(cid, k, d, data) {
+  var c = byId(cid); if (!c) return; S.photos = S.photos || [];
+  S.photos.push({ cid: cid, k: k, at: S.clock, by: DRIVERS[d] ? DRIVERS[d].nom : 'Livreur', data: data });
+  S.photos.forEach(function (p, i) { if (i < S.photos.length - 8) p.data = ''; });
+  c.docs = c.docs || {};
+  if (k === 'cmr') { c.docs.cmr = true; c.docs.scan = true; c.docs.stamp = true; c.docs.photo = true; if (c.st === 'livree') c.bill = billIssues(c).length ? 'bloquee' : 'a_controler'; }
+  if (k === 'liv') c.docs.photo = true;
+  if (k === 'dmg') c.reserve = c.reserve || 'Dommage signalé par le livreur (photo jointe)';
+  var nom = DRIVERS[d] ? DRIVERS[d].nom : 'Livreur';
+  commit('📷 Photo envoyée : ' + PHK[k] + ' · ' + cid, { who: nom, txt: '📷 ' + PHK[k] + ' photographiée sur ' + cid + (k === 'cmr' ? ' : Zoé peut facturer.' : k === 'dmg' ? ' : réserve notée, Pascal prévenu.' : '.'), ph: cid });
+  if (k === 'dmg') phoneNotif('⚠️ Dommage signalé · ' + cid, nom + ' a envoyé une photo. Touchez pour voir.');
+}
+function docsBlock(c) { return docsBlock0(c) + photoThumbs(c); }
+function docsBlock0(c) {
   var d = c.docs || {};
   if (d.scan) return '<button class="doc" data-a="viewcmr" data-id="' + c.id + '">' + docSvg('scan') + 'CMR tamponnée (scan)</button>' +
     '<button class="doc ' + (d.photo ? '' : 'miss') + '" data-a="viewdoc" data-id="' + c.id + '">' + docSvg('photo') + (d.photo ? 'Photo livraison' : 'Pas de photo') + '</button>' +
@@ -545,11 +580,11 @@ function exToday() {
   h += '<div class="grid g2" style="margin-top:14px;grid-template-columns:2fr 1fr"><div class="card"><h3>Courses du jour, en direct</h3><div class="tscroll"><table><tr><th>Course</th><th>Client</th><th class="hide-e">Trajet</th><th>Livreur</th><th>Arrivée</th><th>Statut</th><th>Marge</th></tr>' +
     today.map(function (c) {
       var m = marginOf(c);
-      return '<tr><td><b>' + c.id + '</b>' + (c.tour ? '<br><small>tournée ' + c.tour + ' · arrêt ' + c.ord + '</small>' : '') + (c.adr ? ' <span class="pill st-bord">ADR</span>' : '') + (c.need === 'FR' ? ' <span class="pill st-ciel">❄</span>' : '') + '</td><td>' + cliNom(c.cli) + '</td><td class="hide-e">' + esc(c.from) + '<br>→ ' + esc(c.to) + '</td><td>' + drvNom(c) + '<br><small>' + vehTxt(c) + '</small></td><td>' + (c.delivered ? '✅ ' + c.delivered : c.eta) + '</td><td>' + pill(ST, c.st) + (c.wait ? '<br><small>⏱️ ' + c.wait + ' min</small>' : '') + '</td><td style="color:' + (m < 0 ? 'var(--bord)' : 'inherit') + ';font-weight:' + (m < 0 ? 700 : 400) + '">' + eur(m) + '</td></tr>';
+      return '<tr><td><b>' + c.id + '</b>' + photoChip(c) + (c.tour ? '<br><small>tournée ' + c.tour + ' · arrêt ' + c.ord + '</small>' : '') + (c.adr ? ' <span class="pill st-bord">ADR</span>' : '') + (c.need === 'FR' ? ' <span class="pill st-ciel">❄</span>' : '') + '</td><td>' + cliNom(c.cli) + '</td><td class="hide-e">' + esc(c.from) + '<br>→ ' + esc(c.to) + '</td><td>' + drvNom(c) + '<br><small>' + vehTxt(c) + '</small></td><td>' + (c.delivered ? '✅ ' + c.delivered : c.eta) + '</td><td>' + pill(ST, c.st) + (c.wait ? '<br><small>⏱️ ' + c.wait + ' min</small>' : '') + '</td><td style="color:' + (m < 0 ? 'var(--bord)' : 'inherit') + ';font-weight:' + (m < 0 ? 700 : 400) + '">' + eur(m) + '</td></tr>';
     }).join('') + '</table></div>' +
     '<div class="lock" style="margin-top:10px">🔒 Tournée T4 : Seine Fret et Trans Normandie partagent le camion EF-456-GH. Visible ici seulement : chaque client voit sa course comme s’il était seul.</div>' +
     '<div class="alert o">⚠️ AM-7702 (Atlantique Messagerie) est payée 1,10 €/km : sous le prix plancher. Voir le tableau de bord.</div></div>' +
-    '<div class="card"><h3>Fil de l’activité</h3><ul class="feed">' + S.feed.map(function (f) { return '<li><span class="t">' + f.t + '</span><span><b>' + esc(f.who) + '</b> · ' + esc(f.txt) + '</span></li>'; }).join('') + '</ul></div></div>';
+    '<div class="card"><h3>Fil de l’activité</h3><ul class="feed">' + S.feed.map(function (f) { return '<li><span class="t">' + f.t + '</span><span><b>' + esc(f.who) + '</b> · ' + esc(f.txt) + (f.ph ? ' <button class="btn s" data-a="phlist" data-id="' + f.ph + '">📷 Voir</button>' : '') + '</span></li>'; }).join('') + '</ul></div></div>';
   return h;
 }
 
@@ -1633,6 +1668,7 @@ function viewDriver(d) {
   if (d !== 'mehdi') {
     var mine = S.courses.filter(function (c) { return c.drv === d && c.date === TODAY; });
     h += mine.length ? mine.map(function (c) { return '<div class="stop"><b>' + c.id + '</b> · ' + esc(c.to) + '<br>' + pill(ST, c.st) + '</div>'; }).join('') : '<p class="muted">Pas de course aujourd’hui.</p>';
+    h += photoCard(d, mine);
     h += '<p class="note">La démo complète se joue avec <a href="#/livreur/mehdi">Mehdi</a>.</p></div></div>';
     return h;
   }
@@ -1648,6 +1684,7 @@ function viewDriver(d) {
     if (cur.sign && !waiting) h += '<div class="stop"><b>✍️ Signature du réceptionnaire</b><br><small>Il signe avec le doigt : l’e-CMR est générée et jointe à la facture.</small><canvas id="sigpad" width="320" height="120" style="width:100%;height:120px;border:1px dashed var(--gris);border-radius:8px;touch-action:none;background:#fff;margin-top:6px"></canvas><button class="btn s" data-a="sigclear">Effacer</button></div>';
     if (cur.scan && !waiting) h += '<div class="stop"><b>📷 CMR papier tamponnée par le client</b><br><small>Le destinataire a son propre bon : on photographie la CMR avec son cachet. Recadrage automatique, 2 pages.</small><div class="row" style="margin-top:6px;justify-content:center;gap:10px">' + docSvg('scan') + docSvg('scan') + '</div><small>✅ Lisible · ✅ cachet détecté · Zoé pourra facturer tout de suite</small></div>';
     if (!waiting) h += '<button class="bigbtn ' + (cur.cls || '') + '" data-a="step">' + cur.btn + '</button>';
+    h += photoCard(d, [a, b]);
     h += '<div class="minibtns"><button data-a="incident">⚠️ Signaler un problème</button><button data-a="nav">🗺️ Itinéraire</button><button data-a="call">📞 Contact site</button><button data-a="offline">📶 Hors connexion</button></div>';
   } else {
     h += '<div class="alert g">✅ Journée terminée. Heures transmises pour la paie.</div><button class="btn" data-a="replay">Rejouer la tournée</button>';
@@ -1858,6 +1895,8 @@ var A = {
   answer: function (el) { ui.chiffrage = el.dataset.id; ui.bell = false; if (route().a === 'demandes') render(); else go('#/exploitation/demandes'); },
   nudge: function (el) { var r = reqById(el.dataset.id); commit('Pascal relancé : notification renvoyée sur son iPhone', { who: 'Zoé', txt: 'Relance de Pascal : ' + cliNom(r.cli) + ' attend depuis ' + waitMin(r) + ' min.' }); phoneNotif('📣 Zoé vous relance', cliNom(r.cli) + ' attend une réponse depuis ' + waitMin(r) + ' min'); },
   autotog: function () { S.params.auto = !S.params.auto; if (S.params.autoMarge == null) S.params.autoMarge = 20; commit(S.params.auto ? 'Réponse automatique activée (dans le cadre)' : 'Réponse automatique désactivée', null); },
+  phview: function (el) { var p = (S.photos || [])[+el.dataset.i]; if (!p) return; ui.modal = '<h3>' + PHK[p.k] + ' · ' + p.cid + '</h3><p class="muted" style="margin-top:0">Prise par ' + esc(p.by) + ' à ' + p.at + ' · horodatée, rattachée à la course</p>' + (p.data ? '<img src="' + p.data + '" style="max-width:100%;border-radius:10px">' : '<p class="muted">Photo archivée (la maquette ne garde que les 8 dernières images).</p>') + '<div class="row" style="margin-top:10px"><span class="sp"></span><button class="btn" data-a="closemodal">Fermer</button></div>'; render(); },
+  phlist: function (el) { var c = byId(el.dataset.id); if (!c) return; ui.modal = '<h3>📷 Photos de ' + c.id + ' · ' + cliNom(c.cli) + '</h3>' + (photoThumbs(c) || '<p class="muted">Aucune photo.</p>') + '<div class="row" style="margin-top:10px"><span class="sp"></span><button class="btn" data-a="closemodal">Fermer</button></div>'; render(); },
   simform: function () {
     var ks = Object.keys(CLIENTS), k = ks[(S.requests.length * 3) % ks.length];
     var r = { id: 'FO-' + (S.requests.length + 1), cli: k, canal: 'Formulaire', at: S.clock, ts: Date.now(), from: 'Le Havre, port 2000', to: 'Caen, ZI Mondeville', when: 'Demain matin', goods: '6 palettes · 3 t', km: 270, veh: 'T2', adr: false, urg: false, st: 'nouvelle', express: true };
@@ -2014,6 +2053,7 @@ document.addEventListener('click', function (e) {
 });
 document.addEventListener('change', function (e) {
   var el = e.target, f = el.dataset && el.dataset.f; if (!f) return;
+  if (f === 'photo') { photoTake(el); return; }
   if (f.indexOf('arch.') === 0) { ui.arch = ui.arch || { cli: '', mois: '', q: '' }; ui.arch[f.slice(5)] = el.value; render(); return; }
   if (/^(cli|vline|dline|sline|xsup|wam)\./.test(f)) {
     var P = f.split('.'), val = el.type === 'number' ? Number(el.value) : el.value, o2;
