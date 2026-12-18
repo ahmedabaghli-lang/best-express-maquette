@@ -1121,7 +1121,7 @@ function filmScene(i) {
   return '<div class="fscene">' + fwin('Best Express › Facturation',
     '<div class="fgrid"><div>' + fx(0.4, '<div class="fok">📎 CMR archivée : Nord Affrètement › décembre › NA-2290</div>') + fx(1, '<div class="fok">📧 CMR envoyée à Julie</div>') + fx(1.6, '<div class="fok">🔎 Contrôle : prix ✓ CMR ✓ client ✓ → prête à facturer</div>') + fx(2.4, '<div class="fok">🧾 Facture de fin de mois 2026-362 · modèle identique à Dashdoc</div>') + fx(3.2, '<div class="fok">🏦 Relevé bancaire importé : règlement pointé tout seul</div>') + '</div>' +
     fx(2.2, '<div class="finv"><b>Facture n° 2026-362</b><br>Nord Affrètement Services<br>Transport NA-2290 · Rouen → Rennes<div class="fl"><span>Total HT</span><span>585,00 €</span></div><div class="fl"><span>TVA 20 %</span><span>117,00 €</span></div><div class="fl"><b>Total TTC</b><b>702,00 €</b></div></div>', 'pop') + '</div>' +
-    fx(4, '<div class="fend">⏱️ Gestion d’une course : <s>32 min</s> → <b>7 min</b></div>', 'pop')) + '</div>';
+    fx(4, '<div class="fend">⏱️ Gestion d’une course : <s>25 min</s> → <b>7 min</b></div>', 'pop')) + '</div>';
 }
 var FILM_T = null;
 function viewFilm() {
