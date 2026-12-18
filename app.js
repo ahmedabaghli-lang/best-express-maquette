@@ -587,6 +587,15 @@ function aiPanel(r) {
     '<div class="row" style="margin-top:12px"><button class="btn p" data-a="aicheck" data-id="' + r.id + '">Valider la lecture et vérifier la marge</button></div></div>';
 }
 function vehFreeStart(k, dur, skip) { var P = planCourses().filter(function (c) { return c !== skip; }); return [7, 6, 5, 8, 9, 10, 11, 12, 13, 14, 15].filter(function (st) { return st + dur <= 21 && !P.some(function (c) { return c.veh === k && c.start < st + dur && c.start + c.dur > st; }); })[0]; }
+function ordFiche(c) {
+  var r = S.requests.filter(function (x) { return x.course === c.id; })[0] || {}, ref = 'OT-' + (50000 + (c.id.length * 7919 + c.id.charCodeAt(c.id.length - 1) * 37) % 9999);
+  var F = [['🔖 Réf. client', ref], ['⬆ Chargement', c.from + ' · ' + (r.when || 'demain') + ', ' + hh(c.start)], ['⬇ Livraison', c.to], ['📦 Marchandise', c.goods || r.goods || '—'], ['🚚 Camion', (c.veh && VEH[c.veh] ? VEH[c.veh].immat + ' = offre ✅' : 'à choisir')], ['💶 Prix', eur(c.price) + ' HT = devis ✅']];
+  return '<h3>📧 Ordre d’affrètement reçu · ' + esc(cliNom(c.cli)) + '</h3><p class="muted" style="margin-top:0">Simulation : le client envoie son ordre par mail (PDF). L’IA le lit et remplit la fiche de la course toute seule, puis la compare au devis.</p><div class="ffiche"><div class="fh">🤖 Fiche remplie par l’IA</div>' + F.map(function (f) { return '<div class="ffl"><span>' + f[0] + '</span><b>' + esc(f[1]) + '</b></div>'; }).join('') + '</div><p>Statut : <span class="fst prov">🟡 Provisoire</span> → <span class="fst val">🔵 À valider</span> → <span class="fst ok">🟢 Prête</span></p><div class="row"><span class="sp"></span><button class="btn" data-a="closemodal">Annuler</button><button class="btn p" data-a="ordok" data-ok="1" data-id="' + c.id + '">✅ Fiche vérifiée, course confirmée</button></div>';
+}
+function estBox(r) {
+  if (!r.kmEst) return '';
+  return '<div class="estbox"><b>✏️ Lieux ou km non reconnus : corrigez si besoin</b><div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px"><label>⬆ <input class="inp" data-f="req.from" data-id="' + r.id + '" value="' + esc(r.from) + '" style="width:130px"></label><label>⬇ <input class="inp" data-f="req.to" data-id="' + r.id + '" value="' + esc(r.to) + '" style="width:130px"></label><label>🛣️ <input class="inp" type="number" step="10" data-f="req.km" data-id="' + r.id + '" value="' + r.km + '" style="width:80px"> km (aller-retour dépôt)</label></div><small class="muted">Chiffres approximatifs pour la démo : l’outil final calcule les km exacts.</small></div>';
+}
 function vehPick(r) {
   var L = act(VEH).filter(function (k) { return VEH[k].type === r.veh; }); if (!L.length) L = act(VEH);
   var PC = planCourses(), busy = function (k) { return PC.filter(function (c) { return c.veh === k; }).reduce(function (t, c) { return t + c.dur; }, 0); };
@@ -634,7 +643,7 @@ function quotePanel(r) {
     '<div class="row" style="margin-top:14px">' + priceStep(r) + '<button class="btn s" data-a="price" data-id="' + r.id + '" data-d="grille">Grille</button><button class="btn s" data-a="price" data-id="' + r.id + '" data-d="conseil">Conseillé</button></div>' +
     '<p style="margin:6px 0 12px;font-weight:700;color:' + (m < 0 ? 'var(--bord)' : 'var(--vert)') + '">Marge ' + eur(m) + ' (' + Math.round(pct) + ' %) · ' + num(r.price / r.km, 2) + ' €/km</p>' +
     '<div class="msg">Bonjour ' + cl.contact + ', voici notre proposition pour ' + esc(r.when.toLowerCase()) + ' :\n🚚 ' + vlab[r.veh] + vehAnnounce(r) + '\n📦 ' + esc(r.goods) + ' · ' + esc(r.from) + ' → ' + esc(r.to) + '\n💶 ' + eur(r.price) + ' HT, 30 min d’attente incluses\n✅ Pour accepter en un clic : votre lien Best Express\nPascal · Best Express</div>' +
-    assignBox(r) + flowSteps(r) + '<div class="row" style="margin-top:8px">' + act + '</div></div>';
+    estBox(r) + assignBox(r) + flowSteps(r) + '<div class="row" style="margin-top:8px">' + act + '</div></div>';
 }
 
 /* Planning du soir */
@@ -681,7 +690,7 @@ function planMobile(P, issues) {
         return '<div class="pmc' + (bad ? ' bad' : '') + '" data-pid="' + c.id + '" style="border-left-color:' + (COLORS[c.cli] || '#90C3E3') + '"><div class="row"><span class="pgrip" title="Maintenir et glisser">⠿</span><b class="pmt">' + hh(c.start) + ' → ' + hh(c.start + c.dur) + '</b><span class="sp"></span><span class="fst ' + st[1] + '">' + st[0] + '</span></div>' +
           '<div><b>' + c.id + '</b> · ' + esc(cliNom(c.cli)) + '</div><div class="muted">⬆ ' + esc(c.from) + '<br>⬇ ' + esc(c.to) + '</div>' +
           (c.sub ? '<div>🤝 ' + esc(c.sub.partner) + '</div>' : '<div class="row pmsel"><select data-f="plan.drv" data-id="' + c.id + '"><option value="">👤 à choisir</option>' + act(DRIVERS).map(function (d) { return '<option value="' + d + '"' + (c.drv === d ? ' selected' : '') + '>👤 ' + DRIVERS[d].nom + '</option>'; }).join('') + '</select><select data-f="plan.veh" data-id="' + c.id + '"><option value="">🚚 à choisir</option>' + act(VEH).map(function (v) { return '<option value="' + v + '"' + (c.veh === v ? ' selected' : '') + '>🚚 ' + VEH[v].immat + '</option>'; }).join('') + '</select></div>') +
-          (bad ? '<div class="pmw">⛔ ' + esc(bad.txt) + '</div>' : '') + '</div>'; }).join('') + '</div>'; }).join('') + '</div>';
+          (c.prov ? '<button class="btn s wide" data-a="ordok" data-id="' + c.id + '">📧 Simuler l’ordre reçu par mail</button>' : '') + (bad ? '<div class="pmw">⛔ ' + esc(bad.txt) + '</div>' : '') + '</div>'; }).join('') + '</div>'; }).join('') + '</div>';
 }
 function exPlanning() {
   var P = planCourses().slice().sort(function (a, b) { return a.start - b.start; });
@@ -1277,8 +1286,16 @@ function parseWa(t, cliSel) {
   Object.keys(GEO).forEach(function (c) { var i = low.indexOf(c); if (i >= 0 && c !== 'havre' && !found.some(function (f) { return f.c.indexOf(c) >= 0 || c.indexOf(f.c) >= 0 && f.i === i; })) found.push({ c: c, i: i }); });
   if (low.indexOf('le havre') < 0 && low.indexOf('havre') >= 0) found.push({ c: 'le havre', i: low.indexOf('havre') });
   found = found.filter(function (f) { return f.c !== 'grand-quevilly' || found.length < 2; }).sort(function (a, b) { return a.i - b.i; });
-  var A = found[0] ? found[0].c : 'rouen', B = found[1] ? found[1].c : (A === 'rouen' ? 'évreux' : 'rouen');
-  var km = [geoKm('grand-quevilly', A), geoKm(A, B), geoKm(B, 'grand-quevilly')].reduce(function (s, x) { return s + Math.max(3, Math.round(x)); }, 0);
+  var A, B, km, est = false, fromT, toT;
+  if (found.length >= 2) { A = found[0].c; B = found[1].c; }
+  else {
+    var m = t.match(/(?:\b(?:de|du|depuis|d[’'])\s*)([A-ZÀ-Ý][\wÀ-ÿ’'\-]+(?:[ \-](?:[A-ZÀ-Ýa-zà-ÿ’'\-]+)){0,3}?)\s+(?:à|a|au|aux|vers|pour|sur|jusqu[’']?à|->|→)\s+([A-ZÀ-Ý][\wÀ-ÿ’'\-]+(?:[ \-](?:[A-ZÀ-Ý][\wÀ-ÿ’'\-]+|sur|en|la|le|les|de)\b){0,3})/);
+    if (m) { fromT = m[1].trim().replace(/\s+(de|la|le|les|en|sur)$/i, ''); toT = m[2].trim().replace(/\s+(de|la|le|les|en|sur)$/i, ''); var ga = geoKey(fromT), gb = geoKey(toT); if (ga && gb) { A = ga; B = gb; fromT = toT = null; } }
+    else if (found.length === 1) { A = found[0].c; toT = 'À préciser'; }
+    else { fromT = 'À préciser'; toT = 'À préciser'; }
+  }
+  if (A && B) km = [geoKm('grand-quevilly', A), geoKm(A, B), geoKm(B, 'grand-quevilly')].reduce(function (s, x) { return s + Math.max(3, Math.round(x)); }, 0);
+  else { km = 200; est = true; }
   var q = low.match(/(\d+)\s*(palettes?|pal\b|colis|caisses?|cartons?|kg|tonnes?)/), goods = q ? q[1] + ' ' + (q[2].indexOf('pal') === 0 ? 'palettes' : q[2]) : 'Marchandise à préciser';
   var frigo = /frigo|froid|°|température|surgel|frais\b/.test(low), adr = /adr|dangereu/.test(low), urg = /urgent|asap|au plus vite|tout de suite/.test(low);
   var veh = frigo ? 'FR' : (/colis|carton|caisse/.test(low) && !/palette/.test(low) ? 'T1' : 'T2');
@@ -1286,7 +1303,7 @@ function parseWa(t, cliSel) {
   var when = cap(jour) + (h ? ' ' + h[1] + 'h' + (h[2] || '') : mom ? ', ' + mom[0].replace('apres', 'après') : '');
   var cli = cliSel;
   Object.keys(CLIENTS).forEach(function (k) { var c = CLIENTS[k]; if (c.archived) return; var nom = c.nom.toLowerCase().split(' ')[0]; if (low.indexOf(c.contact.toLowerCase()) >= 0 || low.indexOf(nom) >= 0) cli = cli || k; });
-  return { from: cap(A), to: cap(B), km: km, goods: goods, veh: veh, adr: adr, urg: urg, when: when, cli: cli };
+  return { from: fromT || cap(A), to: toT || cap(B), km: km, kmEst: est, goods: goods, veh: veh, adr: adr, urg: urg, when: when, cli: cli };
 }
 var WA_EX = ['Bonjour Pascal, demain 14h 4 palettes de Elbeuf vers Évreux, c’est possible ? Julie', 'Salut, vendredi matin 6 palettes du Havre à Paris Gennevilliers, tu me fais un prix ? Karim', 'Bonjour, urgent : 12 colis à récupérer à Rouen pour Caen cet après-midi. Merci, Claire', 'Pascal, jeudi 7h, 3 palettes produits frais Rouen → Lille, en frigo stp. Hugo'];
 function geoKey(t) { var low = String(t || '').toLowerCase(), best = null; Object.keys(GEO).forEach(function (c) { var i = low.indexOf(c); if (i >= 0 && (best === null || i < best.i)) best = { c: c === 'havre' ? 'le havre' : c, i: i }; }); return best ? best.c : null; }
@@ -1322,16 +1339,22 @@ function flowSteps(r) {
   return '<div class="flow">' + L.map(function (x, i) { return '<span class="' + (i + 1 < st ? 'done' : i + 1 === st ? 'on' : '') + '">' + (i + 1 < st ? '✓' : x[0]) + ' ' + (i + 1) + '. ' + x[1] + '</span>'; }).join('<i>›</i>') + '</div>';
 }
 function waPasteCard() {
-  return '<div class="card wapaste" style="margin-bottom:10px"><h3>📋 Collez ici le message WhatsApp du client</h3><p class="muted" style="margin-top:0">① Dans WhatsApp, appui long sur le message › Copier. ② Collez-le ci-dessous. ③ « Lire et chiffrer » : une demande est créée dans la liste, avec le chiffrage à droite. La zone se vide ensuite, prête pour le message suivant. Seul le dernier échange de chaque client est gardé (pas d’images stockées) : l’historique complet reste dans WhatsApp.</p>' +
+  return '<div class="card wapaste" style="margin-bottom:10px"><h3>📋 Collez un vrai message (WhatsApp ou mail)</h3><p class="muted" style="margin-top:0">① Dans WhatsApp, appui long sur le message › Copier. ② Collez-le ci-dessous. ③ « Lire et chiffrer » : une demande est créée dans la liste, avec le chiffrage à droite. La zone se vide ensuite, prête pour le message suivant. Seul le dernier échange de chaque client est gardé (pas d’images stockées) : l’historique complet reste dans WhatsApp.</p>' +
     '<div class="clisearch"><label>🏢 ① Choisissez le client</label><div id="wa-pick">' + pickChip() + '</div><div class="search" style="margin-top:6px">' + ic('search') + '<input id="wa-q" autocomplete="off" placeholder="Tapez un nom, une société ou un numéro…"></div><div id="wa-res" class="clires">' + cliResults('') + '</div></div>' +
     '<label style="display:block;margin-top:10px">💬 ② Collez son message</label><textarea id="wa-txt" rows="3" placeholder="Collez le message ici…" style="width:100%;margin-top:8px;font:inherit;padding:8px;border:2px dashed var(--ciel);border-radius:8px"></textarea>' +
-    '<div class="row" style="margin-top:8px"><button class="btn p s" data-a="wapaste">⚡ ③ Lire et chiffrer</button><button class="btn s" data-a="waex">Mettre un exemple</button><small class="muted">départ, arrivée, jour et marchandise sont lus dans le texte, Pascal corrige si besoin</small></div></div>';
+    '<div class="row" style="margin-top:8px;flex-wrap:wrap"><button class="btn s" data-a="wapastecb">📋 Coller</button><button class="btn p s" data-a="wapaste">⚡ ③ Lire et chiffrer</button><button class="btn s" data-a="waex">Mettre un exemple</button><small class="muted">départ, arrivée, jour et marchandise sont lus dans le texte, Pascal corrige si besoin</small></div></div>';
+}
+function demoClient(nom, contact) {
+  var k = Object.keys(CLIENTS).filter(function (x) { return CLIENTS[x].nom === nom; })[0];
+  if (!k) { k = 'x' + Date.now().toString(36).slice(-4); CLIENTS[k] = { nom: nom, contact: contact || 'Client', ekm: 1.8, mini: 150, gaz: false, demo: true }; S.clients[k] = CLIENTS[k]; TEL[k] = '06 00 00 00 00'; }
+  else if (contact) CLIENTS[k].contact = contact;
+  return k;
 }
 function cliList() { return Object.keys(CLIENTS).filter(function (k) { return !CLIENTS[k].archived; }); }
 function cliResults(q) {
   q = (q || '').toLowerCase().trim(); if (!q) return '';
   var L = cliList().filter(function (k) { var c = CLIENTS[k]; return (c.nom + ' ' + c.contact + ' ' + (TEL[k] || '').replace(/\s/g, '')).toLowerCase().indexOf(q.replace(/\s/g, q.match(/^\d/) ? '' : ' ')) >= 0; }).slice(0, 6);
-  return L.length ? L.map(function (k) { var c = CLIENTS[k]; return '<button class="cr" data-a="pickcli" data-k="' + k + '"><b>' + esc(c.nom) + '</b><small>👤 ' + esc(c.contact) + ' · 📱 ' + (TEL[k] || '') + '</small></button>'; }).join('') : '<div class="muted" style="padding:6px">Aucun client trouvé. Ajoutez-le dans Paramètres › Grilles clients.</div>';
+  return L.length ? L.map(function (k) { var c = CLIENTS[k]; return '<button class="cr" data-a="pickcli" data-k="' + k + '"><b>' + esc(c.nom) + '</b><small>👤 ' + esc(c.contact) + ' · 📱 ' + ((TEL[k] || '06 00 00 00 00') || '') + '</small></button>'; }).join('') : '<button class="cr" data-a="newcli" data-q="' + esc(q) + '"><b>➕ Utiliser « ' + esc(q) + ' » pour la démo</b><small>client ajouté le temps de la simulation</small></button><div class="muted" style="padding:6px">Aucun client trouvé. Ajoutez-le dans Paramètres › Grilles clients.</div>';
 }
 function pickChip() { var k = ui.waCli; return k && CLIENTS[k] ? '<span class="pick">✅ ' + esc(CLIENTS[k].nom) + ' · ' + esc(CLIENTS[k].contact) + ' <button data-a="unpick" title="Changer">✕</button></span>' : '<span class="muted">Aucun client choisi</span>'; }
 document.addEventListener('change', function (e) {
@@ -1355,9 +1378,9 @@ function _noop() {
 function waOfferModal(r) {
   var cl = CLIENTS[r.cli], vlab = { T1: 'Fourgon 12 m³', T2: 'Porteur 20 m³ avec hayon', FR: 'Frigorifique 20 m³' };
   var txt = waTxt('offre').replace('{contact}', cl.contact).replace('{vehicule}', vlab[r.veh] + vehAnnounce(r)).replace('{marchandise}', r.goods).replace('{depart}', r.from).replace('{arrivee}', r.to).replace('{quand}', r.when).replace('{prix}', eur(r.price)).replace('{lien}', 'best-express.fr/d/' + r.id.toLowerCase());
-  var num = '33' + TEL[r.cli].replace(/\s/g, '').slice(1);
+  var num = '33' + (TEL[r.cli] || '06 00 00 00 00').replace(/\s/g, '').slice(1);
   return '<h3>💬 Retour dans la conversation de ' + cl.contact + '</h3><p class="muted" style="margin-top:0">Le bouton ouvre WhatsApp sur la conversation déjà ouverte avec ce client (lien wa.me + numéro reconnu), le message est déjà écrit. Pascal n’a plus qu’à appuyer sur Envoyer.</p>' +
-    '<div class="wachat"><div class="wah">👤 ' + cl.contact + ' · ' + cliNom(r.cli) + '<br><small>' + TEL[r.cli] + '</small></div>' +
+    '<div class="wachat"><div class="wah">👤 ' + cl.contact + ' · ' + cliNom(r.cli) + '<br><small>' + (TEL[r.cli] || '06 00 00 00 00') + '</small></div>' +
     (r.text ? '<div class="b in">' + esc(r.text) + '<small>' + r.at + '</small></div>' : '') +
     (r.canal === 'WhatsApp' ? '<div class="b out auto">' + esc(waTxt('accuse')) + '<small>' + r.at + ' · automatique</small></div>' : '') +
     '<div class="b out draft">' + esc(txt) + '<small>brouillon prêt · à envoyer</small></div></div>' +
@@ -1371,7 +1394,7 @@ function mobileQuotes() {
   var r = ui.chiffrage && reqById(ui.chiffrage);
   if (r) return mobileQuote(r);
   var P = S.requests.slice().reverse();
-  return '<h2 class="mt">Cotations</h2><button class="btn s" style="margin-bottom:10px" data-a="simform">' + ic('plus') + ' Simuler une demande</button>' + P.map(function (r) {
+  return '<h2 class="mt">Cotations</h2>' + waPasteCard() + '<button class="btn s" style="margin-bottom:10px" data-a="simform">' + ic('plus') + ' Simuler une demande</button>' + P.map(function (r) {
     var pend = isPending(r), icon = r.canal === 'WhatsApp' ? '💬' : r.canal.indexOf('Mail') === 0 ? '📧' : '📝';
     return '<a class="mcard" data-a="chiffrer" data-id="' + r.id + '"><div class="row"><b>' + icon + ' ' + cliNom(r.cli) + '</b><span class="sp"></span>' + (pend ? '<span class="pill chrono ' + chronoCls(r) + '" data-ts="' + r.ts + '">⏱️ ' + chronoTxt(Date.now() - r.ts) + '</span>' : '<span class="pill st-vert">' + (r.st === 'proposee' ? 'Offre envoyée' : r.st === 'acceptee' ? 'Acceptée' : 'Refusée') + '</span>') + '</div><small class="muted">' + esc(r.from) + ' → ' + esc(r.to) + '<br>' + esc(r.goods) + ' · ' + esc(r.when) + '</small></a>';
   }).join('');
@@ -1385,11 +1408,11 @@ function mobileQuote(r) {
   if (r.suggest == null) r.suggest = r.price;
   var m = r.price - k.total, pct = Math.round(m / r.price * 100), w = zoeCan(r, k), rt = learnRatio(r.cli);
   var vlab = { T1: 'Fourgon 12 m³', T2: 'Porteur 20 m³ hayon', FR: 'Frigorifique 20 m³' };
-  var act = (r.st === 'nouvelle' || r.st === 'lu') ? '<button class="btn p wide big" data-a="waoffer" data-id="' + r.id + '">💬 Envoyer l’offre sur WhatsApp</button>' : r.st === 'proposee' ? '<button class="btn p wide big" data-a="accept" data-id="' + r.id + '">✅ Le client a dit OK : planifier</button>' : '<div class="pill st-vert" style="display:block;text-align:center;padding:10px">✅ Course ' + esc(r.course || '') + ' créée</div>';
+  var act = (r.st === 'nouvelle' || r.st === 'lu') ? '<button class="btn p wide big" data-a="waoffer" data-id="' + r.id + '">💬 Envoyer l’offre sur WhatsApp</button>' : r.st === 'proposee' ? '<button class="btn p wide big" data-a="accept" data-id="' + r.id + '">✅ Le client a dit OK : planifier</button>' : '<div class="pill st-vert" style="display:block;text-align:center;padding:10px">✅ Course ' + esc(r.course || '') + ' créée (provisoire)</div><a class="btn wide" style="margin-top:8px;text-align:center" href="#/exploitation/planning">🗓️ Voir dans le planning › puis simuler l’ordre par mail</a>';
   return back + '<div class="mq"><div class="row"><b style="font-size:17px">' + cliNom(r.cli) + '</b><span class="sp"></span>' + (isPending(r) ? '<span class="pill chrono ' + chronoCls(r) + '" data-ts="' + r.ts + '">⏱️ ' + chronoTxt(Date.now() - r.ts) + '</span>' : '') + '</div>' +
     (r.text ? '<div class="bub">' + esc(r.text) + '<small>' + r.at + '</small></div>' : '') +
     '<div class="mfacts"><div>⬆ ' + esc(r.from) + '</div><div>⬇ ' + esc(r.to) + '</div><div>🕒 ' + esc(r.when) + ' · 📦 ' + esc(r.goods) + '</div><div>🚚 <select data-f="req.veh" data-id="' + r.id + '">' + ['T1', 'T2', 'FR'].map(function (v) { return '<option value="' + v + '"' + (r.veh === v ? ' selected' : '') + '>' + vlab[v] + '</option>'; }).join('') + '</select> · ' + r.km + ' km</div><div><label><input type="checkbox" data-f="req.veille" data-id="' + r.id + '"' + (r.veille ? ' checked' : '') + '> 📦 Enlèvement la veille (nuit au dépôt)</label></div></div>' + circuitHtml(r) +
-    priceStep(r, true) + assignBox(r, true) + flowSteps(r) +
+    estBox(r) + priceStep(r, true) + assignBox(r, true) + flowSteps(r) +
     '<div class="chips"><span class="' + (m < 0 ? 'bad' : pct < p.marge ? 'mid' : 'ok') + '">Marge ' + eur(m) + ' · ' + pct + ' %</span><span>Plancher ' + eur(k.total) + '</span><span>Grille ' + eur(g.total) + '</span></div>' +
     (rt !== 1 ? '<div class="mlearn">🧠 Pascal corrige ce client de ' + (rt > 1 ? '+' : '') + num((rt - 1) * 100, 1) + ' % en moyenne. ' + (r.price !== learnedPrice(r) ? '<button class="btn s" data-a="price" data-id="' + r.id + '" data-d="appris">Prix appris : ' + eur(learnedPrice(r)) + '</button>' : 'Prix appris appliqué.') + '</div>' : '') +
     '<div class="mrule ' + (w.length ? 'o' : 'g') + '">' + (w.length ? '⏸️ Pascal valide : ' + w.join(', ') : '✅ Zoé peut l’envoyer seule si besoin') + '</div>' +
@@ -1765,7 +1788,7 @@ var A = {
   bclear: function () { ui.bsel = {}; render(); },
   billv: function (el) { ui.billv = el.dataset.k; render(); },
   bsort: function (el) { ui.bsort = ui.bsort === el.dataset.k ? '-' + el.dataset.k : el.dataset.k; render(); },
-  ordok: function (el) { var c = byId(el.dataset.id); c.prov = false; commit('Ordre reçu et lu : ' + c.id + ' confirmée', { who: 'IA', txt: 'Ordre d’affrètement de ' + cliNom(c.cli) + ' reçu par mail et lu : mêmes adresses, même prix (' + eur(c.price) + '). Rattaché à ' + c.id + ', course confirmée. Aucun écart.' }); },
+  ordok: function (el) { var c = byId(el.dataset.id); if (!el.dataset.ok) { ui.modal = ordFiche(c); render(); return; } ui.modal = ''; c.prov = false; commit('Ordre reçu et lu : ' + c.id + ' confirmée', { who: 'IA', txt: 'Ordre d’affrètement de ' + cliNom(c.cli) + ' reçu par mail et lu : mêmes adresses, même prix (' + eur(c.price) + '). Rattaché à ' + c.id + ', course confirmée. Aucun écart.' }); },
   pickdone: function (el) { var x = (S.pickups || []).filter(function (p) { return p.id === el.dataset.id; })[0]; x.done = true; commit('Marchandise de ' + x.course + ' au dépôt pour la nuit', { who: DRIVERS[x.drv].nom, txt: 'Enlèvement ' + x.id + ' fait : ' + x.goods + ' au dépôt, prêt pour demain matin.' }); },
   bankm: function () { ui.bank = null; ui.modal = bankModal(); render(); },
   bankdemo: function () { ui.bank = bankMatch(bankParse(bankDemoRows())); ui.modal = bankModal(); render(); },
@@ -1804,17 +1827,19 @@ var A = {
     commit('Nouvelle demande via le formulaire : ' + cliNom(k), { who: cliNom(k), txt: 'Demande via le formulaire : 6 palettes Le Havre → Caen. Accusé de réception envoyé automatiquement.' });
     phoneNotif('📝 Nouvelle demande · ' + cliNom(k), '6 palettes Le Havre → Caen, demain matin. Touchez pour chiffrer.');
   },
+  newcli: function (el) { var q = el.dataset.q; A.pickcli({ dataset: { k: demoClient(cap(q), 'Client') } }); },
   pickcli: function (el) { ui.waCli = el.dataset.k; document.getElementById('wa-pick').innerHTML = pickChip(); document.getElementById('wa-res').innerHTML = ''; document.getElementById('wa-q').value = ''; var t = document.getElementById('wa-txt'); if (t) t.focus(); },
   unpick: function () { ui.waCli = null; document.getElementById('wa-pick').innerHTML = pickChip(); document.getElementById('wa-q').focus(); },
   help: function () { ui.help = !ui.help; if (ui.help && !ui.helpLog) ui.helpLog = [['b', 'Bonjour 👋 Je suis l’aide de l’outil. Posez votre question ou touchez un sujet ci-dessous.']]; render(); var i = document.getElementById('help-q'); if (i) i.focus(); },
   helpask: function (el) { helpAsk(el.dataset.q || (document.getElementById('help-q') || {}).value || ''); },
+  wapastecb: function () { var e = document.getElementById('wa-txt'); if (!navigator.clipboard || !navigator.clipboard.readText) { e.focus(); toast('Appui long dans la zone › Coller'); return; } navigator.clipboard.readText().then(function (t) { e.value = t; e.focus(); toast('Message collé'); }).catch(function () { e.focus(); toast('Appui long dans la zone › Coller'); }); },
   waex: function () { var e = document.getElementById('wa-txt'); e.value = WA_EX[(ui.exi = ((ui.exi || 0) + 1)) % WA_EX.length]; ui.waCli = parseWa(e.value, '').cli || ui.waCli; document.getElementById('wa-pick').innerHTML = pickChip(); e.focus(); },
   reqzero: function () { ui.chiffrage = null; render(); },
   reqh: function (el) { ui.reqh = el.dataset.k; ui.chiffrage = null; render(); },
   wahist: function (el) {
     var k = el.dataset.cli, L = S.requests.filter(function (r) { return r.cli === k; }), c = CLIENTS[k];
     var b = function (who, t, txt) { return '<div class="hb ' + who + '"><small>' + t + '</small>' + esc(txt) + '</div>'; };
-    ui.modal = '<h3>💬 Dernier échange WhatsApp · ' + esc(c.contact) + ' (' + esc(c.nom) + ')</h3><p class="muted" style="margin-top:0">' + TEL[k] + '. L’outil garde seulement <b>le dernier échange</b> avec ce client : le suivant l’efface. L’historique complet reste dans WhatsApp sur le téléphone de Pascal. Les courses, prix et factures restent, eux, dans l’outil.</p><div class="hist">' +
+    ui.modal = '<h3>💬 Dernier échange WhatsApp · ' + esc(c.contact) + ' (' + esc(c.nom) + ')</h3><p class="muted" style="margin-top:0">' + (TEL[k] || '06 00 00 00 00') + '. L’outil garde seulement <b>le dernier échange</b> avec ce client : le suivant l’efface. L’historique complet reste dans WhatsApp sur le téléphone de Pascal. Les courses, prix et factures restent, eux, dans l’outil.</p><div class="hist">' +
       L.map(function (r) { return '<div class="hday">' + r.id + ' · ' + esc(r.when || '') + '</div>' + (r.text ? b('cli', r.at + ' · ' + c.contact, r.text) : '') + (r.canal === 'WhatsApp' ? b('auto', r.at + ' · accusé automatique', 'Bonjour et merci pour votre message… formulaire en ligne, 2 minutes') : '') +
         (r.st === 'proposee' || r.st === 'acceptee' ? b('pas', 'Pascal · offre', eur(r.price) + ' HT · ' + (r.goods || '') + ' · ' + (r.from || '') + ' → ' + (r.to || '')) : '') + (r.st === 'acceptee' ? b('cli', c.contact, '✅ Offre acceptée, course créée') : r.st === 'refusee' ? b('cli', c.contact, '❌ Refusée') : ''); }).join('') +
       '</div><div class="row" style="margin-top:10px"><span class="sp"></span><button class="btn" data-a="closemodal">Fermer</button></div>';
@@ -1823,9 +1848,9 @@ var A = {
   wapaste: function () {
     var t = document.getElementById('wa-txt').value.trim(), ex = !t;
     if (ex) { t = WA_EX[(ui.exi = ((ui.exi || 0) + 1)) % WA_EX.length]; }
-    if (!ex && !ui.waCli) { toast('① Choisissez d’abord le client (barre de recherche)'); var q = document.getElementById('wa-q'); if (q) q.focus(); return; }
+    if (!ex && !ui.waCli) { var sig = (t.match(/([A-ZÀ-Ý][a-zà-ÿ]+)[\s.!]*$/) || [0, 'Client'])[1]; ui.waCli = demoClient('Client test (démo)', sig); }
     var P = parseWa(t, ex ? '' : ui.waCli), k = ex ? (P.cli || cliList()[0]) : ui.waCli; ui.waCli = null;
-    var r = { id: 'WA-' + Date.now().toString(36).slice(-4).toUpperCase(), cli: k, canal: 'WhatsApp', at: S.clock, ts: Date.now(), text: t, from: P.from, to: P.to, when: P.when, goods: P.goods, km: P.km, veh: P.veh, adr: P.adr, urg: P.urg, st: 'lu', express: true };
+    var r = { id: 'WA-' + Date.now().toString(36).slice(-4).toUpperCase(), cli: k, canal: 'WhatsApp', at: S.clock, ts: Date.now(), text: t, from: P.from, to: P.to, when: P.when, goods: P.goods, km: P.km, kmManual: P.kmEst || undefined, kmEst: P.kmEst, veh: P.veh, adr: P.adr, urg: P.urg, st: 'lu', express: true };
     S.requests.push(r); ui.chiffrage = r.id;
     var gone = 0;
     S.requests = S.requests.filter(function (x) { if (x !== r && x.cli === k && x.canal === 'WhatsApp' && x.st !== 'nouvelle' && x.st !== 'lu') { gone++; return false; } return true; });
@@ -1977,6 +2002,7 @@ document.addEventListener('change', function (e) {
     var r = reqById(el.dataset.id), k = f.slice(4);
     r[k] = el.type === 'checkbox' ? el.checked : (k === 'km' ? Number(el.value) : el.value);
     if (k === 'km') r.kmManual = true;
+    if (k === 'from' || k === 'to') { var C9 = circuit(r); if (C9) { r.km = C9.km; r.kmManual = false; r.kmEst = false; } }
     if (k === 'vehId' || k === 'drvId') { ui.chiffrage = r.id; commit(k === 'vehId' && r.vehId ? 'Camion ' + VEH[r.vehId].immat + ' annoncé dans l’offre' : null); return; }
     if (k === 'veille') { var C2 = circuit(r); if (C2) r.km = C2.km; else r.km += r.veille ? 60 : -60; }
     if (r.clientPrice == null) { r.price = learnedPrice(r); r.suggest = r.price; }

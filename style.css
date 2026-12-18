@@ -502,3 +502,7 @@ table.sheet input[type=checkbox]{width:17px;height:17px;cursor:pointer}
 .pmc.dropb{box-shadow:0 -4px 0 #1E6FA3,0 1px 4px rgba(0,0,0,.08)}.pmc.dropa{box-shadow:0 4px 0 #1E6FA3,0 1px 4px rgba(0,0,0,.08)}
 .pmg.dropg{outline:2px dashed #1E6FA3;outline-offset:4px;border-radius:10px}
 .pmg{min-height:40px}
+/* v20 vrai message */
+.estbox{background:#fff8e6;border:1px solid #F2B81E;border-radius:10px;padding:8px 10px;margin:8px 0;font-size:13px}
+.estbox .inp{font-size:14px}
+.wapaste textarea{font-size:16px!important}
