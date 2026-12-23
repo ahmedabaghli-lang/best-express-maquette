@@ -225,10 +225,25 @@ function initialState() {
 }
 
 var S;
+/* Parc : assurance, permis, compteur et entretien au km (fictifs). Complète aussi les états déjà enregistrés. */
+var ENT_TYPES = [['vid', '🛢️ Vidange et révision', 30000], ['pneu', '🛞 Pneus', 40000]];
+var ENT0 = {
+  v1: { km: 84200, vid: 71000, pneu: 62000 }, v2: { km: 128800, vid: 100000, pneu: 104000 }, v3: { km: 96400, vid: 88000, pneu: 71500 }, v4: { km: 73900, vid: 61000, pneu: 48000 },
+  v5: { km: 52300, vid: 31000, pneu: 30000 }, v6: { km: 141700, vid: 126500, pneu: 118000 }, v7: { km: 38600, vid: 30000, pneu: 8000 }, v8: { km: 109100, vid: 95000, pneu: 71000 }
+};
+var ASSUR0 = { v1: '2027-03-01', v2: '2027-03-01', v3: '2027-03-01', v4: '2027-03-01', v5: '2027-03-01', v6: '2027-03-01', v7: '2027-03-01', v8: '2027-03-01' };
+var PERMIS0 = { pascal: '2031-05-14', mehdi: '2029-09-02', julien: '2030-01-20', sofiane: '2028-11-08', yanis: '2032-04-17', thomas: '2027-10-25', nicolas: '2033-02-11', samir: '2029-06-30' };
+function fillParc() {
+  Object.keys(VEH).forEach(function (k) { var v = VEH[k]; if (v.assur === undefined) v.assur = ASSUR0[k] || null; if (!v.ent) { var e = ENT0[k] || { km: 0, vid: 0, pneu: 0 }; v.km = e.km; v.ent = { vid: e.vid, pneu: e.pneu }; } });
+  Object.keys(DRIVERS).forEach(function (k) { if (DRIVERS[k].permis === undefined) DRIVERS[k].permis = PERMIS0[k] || null; });
+}
+function kmTxt(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' km'; }
+function entEvery(k) { return (S.entEvery && S.entEvery[k]) || ENT_TYPES.filter(function (e) { return e[0] === k; })[0][2]; }
+function entLeft(v, k) { return v.ent[k] + entEvery(k) - v.km; }
 function load() {
   try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; }
   if (!S || S.v !== 6) { S = initialState(); S.requests.forEach(function (r) { r.ts = Date.now() - minsSince(r.at) * 60000; }); persist(); }
-  DRIVERS = S.drivers; VEH = S.veh;
+  DRIVERS = S.drivers; VEH = S.veh; fillParc();
   Object.keys(CLIENTS).forEach(function (k) { delete CLIENTS[k]; }); Object.assign(CLIENTS, S.clients);
   Object.keys(CLIENTS).forEach(function (k) { CLIENTS[k].gaz = !!S.gaz[k]; });
 }
@@ -438,7 +453,7 @@ function viewHome() {
     ['📷', 'CMR papier tamponnée scannée sur place, archivée toute seule', 'exploitation/archives'],
     ['📱', 'Application livreur gratuite : statuts, photos, incidents', 'livreur/mehdi'],
     ['🚧', 'Alertes avant facture : sans prix, sans CMR, sans client', 'exploitation/facturation'],
-    ['🔧', 'Rappels contrôle technique, chronotachygraphe, visite médicale', 'exploitation/parc'],
+    ['🔧', 'Rappels contrôle technique, assurance, permis, visite médicale, entretien au km', 'exploitation/parc'],
     ['📨', 'Relances automatiques des impayés à J+30 et J+45', 'exploitation/facturation']
   ];
   return '<section class="hero"><div><h1>Remplacer Dashdoc par un outil fait pour Best Express</h1>' +
@@ -984,10 +999,12 @@ function parcAlerts() {
     var v = VEH[k];
     if (v.ct) { var d = days(v.ct); if (d < 30) out.push({ lvl: d < 0 ? 'r' : 'o', what: 'Contrôle technique', who: v.immat + ' · ' + v.nom, d: d, date: v.ct, kind: 'veh', k: k, f: 'ct', n: 365 }); }
     if (v.chrono) { var d2 = days(v.chrono); if (d2 < 30) out.push({ lvl: d2 < 0 ? 'r' : 'o', what: 'Chronotachygraphe (étalonnage)', who: v.immat + ' · ' + v.nom, d: d2, date: v.chrono, kind: 'veh', k: k, f: 'chrono', n: 730 }); }
+    if (v.assur) { var d3 = days(v.assur); if (d3 < 30) out.push({ lvl: d3 < 0 ? 'r' : 'o', what: 'Assurance', who: v.immat + ' · ' + v.nom, d: d3, date: v.assur, kind: 'veh', k: k, f: 'assur', n: 365 }); }
+    ENT_TYPES.forEach(function (e) { var l = entLeft(v, e[0]); if (l < 2000) out.push({ lvl: l < 0 ? 'r' : 'o', what: e[1].replace(/^\S+ /, ''), who: v.immat + ' · ' + v.nom, d: l < 0 ? -0.5 : 29, km: l, k: k, f: e[0] }); });
   });
   act(DRIVERS).forEach(function (k) {
     var x = DRIVERS[k];
-    [['vm', 'Visite médicale', 1825], ['carte', 'Carte conducteur', 1825], ['adrExp', 'Certificat ADR', 1825]].forEach(function (f) {
+    [['permis', 'Permis de conduire', 5475], ['vm', 'Visite médicale', 1825], ['carte', 'Carte conducteur', 1825], ['adrExp', 'Certificat ADR', 1825]].forEach(function (f) {
       if (!x[f[0]]) return; var d = days(x[f[0]]); if (d < 30) out.push({ lvl: d < 0 ? 'r' : 'o', what: f[1], who: x.nom, d: d, date: x[f[0]], kind: 'drv', k: k, f: f[0], n: f[2] });
     });
   });
@@ -996,18 +1013,28 @@ function parcAlerts() {
 function datePill(iso) { var d = days(iso); return '<span class="pill ' + (d < 0 ? 'st-bord' : d < 30 ? 'st-or' : 'st-vert') + '">' + frDate(iso) + '</span>'; }
 function exParc() {
   var A = parcAlerts();
-  var h = '<h3>🔔 Échéances à moins de 30 jours</h3>' + (A.length ? A.map(function (a) {
-    return '<div class="alert ' + a.lvl + '">' + (a.lvl === 'r' ? '⛔' : '⏰') + ' <span class="sp"><b>' + a.what + '</b> · ' + esc(a.who) + ' · ' + (a.d < 0 ? 'dépassé depuis ' + (-a.d) + ' j (' + frDate(a.date) + ')' : 'dans ' + a.d + ' j (' + frDate(a.date) + ')') + '</span><button class="btn s" data-a="parcdone" data-kind="' + a.kind + '" data-k="' + a.k + '" data-f="' + a.f + '" data-n="' + a.n + '">Fait, enregistrer</button></div>';
+  var h = '<h3>🔔 À faire bientôt (moins de 30 jours ou de 2 000 km)</h3>' + (A.length ? A.map(function (a) {
+    return '<div class="alert ' + a.lvl + '">' + (a.lvl === 'r' ? '⛔' : '⏰') + ' <span class="sp"><b>' + a.what + '</b> · ' + esc(a.who) + ' · ' + (a.km != null ? (a.km < 0 ? 'dépassé de ' + kmTxt(-a.km) : 'dans ' + kmTxt(a.km)) : a.d < 0 ? 'dépassé depuis ' + (-a.d) + ' j (' + frDate(a.date) + ')' : 'dans ' + a.d + ' j (' + frDate(a.date) + ')') + '</span><button class="btn s" data-a="' + (a.km != null ? 'entdone' : 'parcdone') + '" data-kind="' + a.kind + '" data-k="' + a.k + '" data-f="' + a.f + '" data-n="' + a.n + '">Fait, enregistrer</button></div>';
   }).join('') : '<div class="alert g">✅ Aucune échéance proche.</div>') +
-    '<p class="note">Rappel automatique à Zoé et Pascal 30 jours puis 7 jours avant chaque échéance. Un véhicule au contrôle technique dépassé est bloqué dans le planning.</p>';
-  h += '<div class="grid g2" style="margin-top:14px"><div class="card"><div class="row"><h3 style="margin:0">🚚 Véhicules <small class="muted">(' + act(VEH).length + ')</small></h3><span class="sp"></span><button class="btn s addb" data-a="fleetnew" data-kind="veh">＋ Ajouter un véhicule</button></div><div class="tscroll"><table><tr><th>Véhicule</th><th>Contrôle technique</th><th>Chronotachygraphe</th><th></th></tr>' +
-    act(VEH).map(function (k) { var v = VEH[k]; return '<tr><td><b>' + (v.frigo ? '❄️ ' : v.type === 'T1' ? '🚐 ' : '🚚 ') + esc(v.immat) + '</b>' + (v.adr ? ' ☢️' : '') + '<br><small>' + esc(v.nom) + '</small></td><td>' + datePill(v.ct) + '</td><td>' + (v.chrono ? datePill(v.chrono) : '<small class="muted">non concerné (moins de 3,5 t)</small>') + '</td><td class="rbtn"><button class="ib" title="Modifier" data-a="fleetnew" data-kind="veh" data-k="' + k + '">✏️</button><button class="ib del" title="Supprimer" data-a="fleetdel" data-kind="veh" data-k="' + k + '">🗑</button></td></tr>'; }).join('') + '</table></div>' + fleetOff('veh') + '</div>' +
-    '<div class="card"><div class="row"><h3 style="margin:0">👤 Chauffeurs <small class="muted">(' + act(DRIVERS).length + ')</small></h3><span class="sp"></span><button class="btn s addb" data-a="fleetnew" data-kind="drv">＋ Ajouter un chauffeur</button></div><div class="tscroll"><table><tr><th>Chauffeur</th><th>Visite médicale</th><th>Carte conducteur</th><th></th></tr>' +
-    act(DRIVERS).map(function (k) { var x = DRIVERS[k]; return '<tr><td><b>👤 ' + esc(x.nom) + '</b>' + (x.adr ? ' ☢️<br><small>ADR jusqu’au ' + frDate(x.adrExp) + '</small>' : '') + '</td><td>' + datePill(x.vm) + '</td><td>' + datePill(x.carte) + '</td><td class="rbtn"><button class="ib" title="Modifier" data-a="fleetnew" data-kind="drv" data-k="' + k + '">✏️</button><button class="ib del" title="Supprimer" data-a="fleetdel" data-kind="drv" data-k="' + k + '">🗑</button></td></tr>'; }).join('') + '</table></div>' + fleetOff('drv') + '</div></div>' +
-    '<p class="note">Lot suivant : kilométrage et entretien remontés par les boîtiers OBD des camions (fournisseur à identifier).</p>';
+    '<p class="note">Rappel automatique à Zoé et Pascal 30 jours puis 7 jours avant chaque échéance, et 2 000 km avant chaque entretien. Un véhicule au contrôle technique dépassé est bloqué dans le planning.</p>';
+  h += entCard();
+  h += '<div class="grid g2" style="margin-top:14px"><div class="card"><div class="row"><h3 style="margin:0">🚚 Véhicules <small class="muted">(' + act(VEH).length + ')</small></h3><span class="sp"></span><button class="btn s addb" data-a="fleetnew" data-kind="veh">＋ Ajouter un véhicule</button></div><div class="tscroll"><table><tr><th>Véhicule</th><th>Contrôle technique</th><th>Assurance</th><th>Chronotachygraphe</th><th></th></tr>' +
+    act(VEH).map(function (k) { var v = VEH[k]; return '<tr><td><b>' + (v.frigo ? '❄️ ' : v.type === 'T1' ? '🚐 ' : '🚚 ') + esc(v.immat) + '</b>' + (v.adr ? ' ☢️' : '') + '<br><small>' + esc(v.nom) + '</small></td><td>' + datePill(v.ct) + '</td><td>' + (v.assur ? datePill(v.assur) : '<small class="muted">à saisir</small>') + '</td><td>' + (v.chrono ? datePill(v.chrono) : '<small class="muted">non concerné (moins de 3,5 t)</small>') + '</td><td class="rbtn"><button class="ib" title="Modifier" data-a="fleetnew" data-kind="veh" data-k="' + k + '">✏️</button><button class="ib del" title="Supprimer" data-a="fleetdel" data-kind="veh" data-k="' + k + '">🗑</button></td></tr>'; }).join('') + '</table></div>' + fleetOff('veh') + '</div>' +
+    '<div class="card"><div class="row"><h3 style="margin:0">👤 Chauffeurs <small class="muted">(' + act(DRIVERS).length + ')</small></h3><span class="sp"></span><button class="btn s addb" data-a="fleetnew" data-kind="drv">＋ Ajouter un chauffeur</button></div><div class="tscroll"><table><tr><th>Chauffeur</th><th>Permis</th><th>Visite médicale</th><th>Carte conducteur</th><th></th></tr>' +
+    act(DRIVERS).map(function (k) { var x = DRIVERS[k]; return '<tr><td><b>👤 ' + esc(x.nom) + '</b>' + (x.adr ? ' ☢️<br><small>ADR jusqu’au ' + frDate(x.adrExp) + '</small>' : '') + '</td><td>' + (x.permis ? datePill(x.permis) : '<small class="muted">à saisir</small>') + '</td><td>' + datePill(x.vm) + '</td><td>' + datePill(x.carte) + '</td><td class="rbtn"><button class="ib" title="Modifier" data-a="fleetnew" data-kind="drv" data-k="' + k + '">✏️</button><button class="ib del" title="Supprimer" data-a="fleetdel" data-kind="drv" data-k="' + k + '">🗑</button></td></tr>'; }).join('') + '</table></div>' + fleetOff('drv') + '</div></div>' +
+    '<p class="note">Prévu au lot 3. Dans cette maquette, dates, compteurs et intervalles sont fictifs.</p>';
   return h;
 }
 
+function entCard() {
+  return '<div class="card" style="margin-top:14px"><div class="row"><h3 style="margin:0">🛠️ Entretien au kilométrage</h3><span class="sp"></span><button class="btn s" data-a="kmsim">🛰️ Simuler une semaine de km Quartix</button></div>' +
+    '<div class="row" style="margin:8px 0">' + ENT_TYPES.map(function (e) { return '<label>' + e[1] + ' tous les <input type="number" step="1000" min="1000" style="width:100px" value="' + entEvery(e[0]) + '" data-f="entevery" data-k="' + e[0] + '"> km</label>'; }).join(' ') + '</div>' +
+    '<div class="tscroll"><table><tr><th>Véhicule</th><th>Compteur</th>' + ENT_TYPES.map(function (e) { return '<th>' + e[1] + '</th>'; }).join('') + '</tr>' +
+    act(VEH).map(function (k) { var v = VEH[k]; return '<tr><td><b>' + esc(v.immat) + '</b><br><small>' + esc(v.nom) + '</small></td><td><b>' + kmTxt(v.km) + '</b></td>' + ENT_TYPES.map(function (e) {
+      var l = entLeft(v, e[0]), p = Math.max(0, Math.min(100, Math.round((v.km - v.ent[e[0]]) / entEvery(e[0]) * 100)));
+      return '<td><div class="entb"><i class="' + (l < 0 ? 'r' : l < 2000 ? 'o' : '') + '" style="width:' + p + '%"></i></div><small>' + (l < 0 ? '<b style="color:var(--bord)">dépassé de ' + kmTxt(-l) + '</b>' : 'reste ' + kmTxt(l)) + '</small> <button class="btn s" data-a="entdone" data-k="' + k + '" data-f="' + e[0] + '">Fait</button></td>'; }).join('') + '</tr>'; }).join('') +
+    '</table></div><p class="note">Zoé saisit le compteur une fois, puis Quartix ajoute les km de chaque trajet (option API à activer). Les intervalles se règlent ici, selon le carnet du constructeur.</p></div>';
+}
 function fleetOff(kind) {
   var O = kind === 'veh' ? VEH : DRIVERS, L = Object.keys(O).filter(function (k) { return O[k].off; });
   return L.length ? '<p class="muted" style="margin-bottom:0">🗄️ Supprimés (historique des courses conservé) : ' + L.map(function (k) { return esc(kind === 'veh' ? O[k].immat : O[k].nom) + ' <button class="btn s" data-a="fleetback" data-kind="' + kind + '" data-k="' + k + '">Restaurer</button>'; }).join(' ') + '</p>' : '';
@@ -1018,9 +1045,9 @@ function fleetModal(kind, k) {
   var body = kind === 'veh'
     ? fi('immat', '🔢 Immatriculation', x ? x.immat : 'AA-000-AA') + '<label>🚚 Type<select id="fl-type">' + [['T1', 'Fourgon 12 m³'], ['T2', 'Porteur 20 m³ hayon'], ['FR', 'Frigorifique 20 m³']].map(function (t) { return '<option value="' + t[0] + '"' + (x && x.type === t[0] ? ' selected' : '') + '>' + t[1] + '</option>'; }).join('') + '</select></label>' +
       fi('nom', '🏷️ Nom affiché', x ? x.nom : 'Porteur 20 m³ hayon') + '<label>☢️ Équipé ADR<select id="fl-adr"><option value="">non</option><option value="1"' + (x && x.adr ? ' selected' : '') + '>oui</option></select></label>' +
-      fi('ct', '🔧 Contrôle technique', x ? x.ct : '2027-06-30', 'date') + fi('chrono', '⏱️ Chronotachygraphe (vide si moins de 3,5 t)', x ? x.chrono : '', 'date')
+      fi('ct', '🔧 Contrôle technique', x ? x.ct : '2027-06-30', 'date') + fi('assur', '🛡️ Fin d’assurance', x ? x.assur : '', 'date') + fi('km', '🔢 Compteur (km)', x ? x.km : 0, 'number') + fi('chrono', '⏱️ Chronotachygraphe (vide si moins de 3,5 t)', x ? x.chrono : '', 'date')
     : fi('nom', '👤 Nom', x ? x.nom : 'Nouveau chauffeur') + '<label>☢️ Certifié ADR<select id="fl-adr"><option value="">non</option><option value="1"' + (x && x.adr ? ' selected' : '') + '>oui</option></select></label>' +
-      fi('vm', '🩺 Visite médicale', x ? x.vm : '2027-09-30', 'date') + fi('carte', '💳 Carte conducteur', x ? x.carte : '2028-01-31', 'date') + fi('adrExp', '☢️ Fin du certificat ADR', x ? x.adrExp : '', 'date');
+      fi('permis', '🪪 Permis de conduire', x ? x.permis : '', 'date') + fi('vm', '🩺 Visite médicale', x ? x.vm : '2027-09-30', 'date') + fi('carte', '💳 Carte conducteur', x ? x.carte : '2028-01-31', 'date') + fi('adrExp', '☢️ Fin du certificat ADR', x ? x.adrExp : '', 'date');
   ui.modal = '<h3>' + (k ? '✏️ Modifier ' : '＋ Ajouter ') + (kind === 'veh' ? 'un véhicule' : 'un chauffeur') + '</h3><div class="grid g2 slotf">' + body + '</div><div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn" data-a="closemodal">Annuler</button><button class="btn p" data-a="fleetsave" data-kind="' + kind + '" data-k="' + (k || '') + '">Enregistrer</button></div>';
   render();
 }
@@ -1041,7 +1068,7 @@ var FAQ = [
   [['facture', 'facturation', 'contrôler', 'bloquée', 'tableur', 'liste'], '🧾 Facturation', 'Vue ☰ Liste (comme un tableur : filtres, recherche, tri par colonne) ou ▦ Cartes (détail CMR, photos, attente). Une course passe en facture seulement si prix, CMR et client sont là.', '#/exploitation/facturation'],
   [['relance', 'retard', 'règlement', 'payé', 'impayé', 'pointer'], '📨 Règlements et relances', 'Facturation › filtre Règlements ou Relances. « Pointer » marque une facture payée. Les relances partent à J+30 et J+45 si l’option est cochée.', '#/exploitation/facturation'],
   [['cmr', 'scan', 'archive'], '📎 CMR', 'Le livreur scanne la CMR tamponnée sur place, Zoé facture sans attendre le papier. Toutes les CMR sont classées par client et par mois dans Archives CMR.', '#/exploitation/archives'],
-  [['camion', 'véhicule', 'chauffeur', 'parc', 'ajouter un', 'supprimer', 'contrôle technique'], '🚚 Parc', 'Parc et échéances : ＋ pour ajouter un véhicule ou un chauffeur, ✏️ pour modifier, 🗑 pour supprimer (restaurable). Les alertes CT, chrono, visite médicale arrivent 30 jours avant.', '#/exploitation/parc'],
+  [['camion', 'véhicule', 'chauffeur', 'parc', 'ajouter un', 'supprimer', 'contrôle technique'], '🚚 Parc', 'Parc et échéances : ＋ pour ajouter un véhicule ou un chauffeur, ✏️ pour modifier, 🗑 pour supprimer (restaurable). Les alertes (contrôle technique, assurance, permis, visite médicale) arrivent 30 jours avant, l’entretien 2 000 km avant.', '#/exploitation/parc'],
   [['heure', 'pointage', 'mobilic', 'livret', 'quartix', 'géoloc', 'paie'], '⏱️ Heures et suivi', 'Le chauffeur touche « Je commence / Pause / Fin » dans son espace. Chaque soir, l’outil compare avec les trajets Quartix : vert si l’écart est sous 15 min, sinon Zoé vérifie. Option A = livret papier, option B = Mobilic. Export paie en un clic.', '#/exploitation/heures'],
   [['paramètre', 'grille', 'gazole', 'leasing', 'structure', 'coût'], '⚙️ Paramètres', 'Chaque bloc a ＋ Ajouter, ⧉ Dupliquer (sur le modèle de la ligne) et 🗑 Supprimer. Les prix plancher se recalculent tout de suite.', '#/exploitation/parametres'],
   [['rentabilité', 'période', 'chiffre', 'ca '], '📈 Rentabilité', 'Choisissez la période en haut. Cliquez sur un client ou un indicateur pour voir ses courses : date, trajet, km, prix, coût, marge.', '#/exploitation/tableau'],
@@ -1845,8 +1872,8 @@ var A = {
   fleetnew: function (el) { fleetModal(el.dataset.kind, el.dataset.k); },
   fleetsave: function (el) {
     var kind = el.dataset.kind, O = kind === 'veh' ? VEH : DRIVERS, k = el.dataset.k || (kind === 'veh' ? 'v' : 'd') + Date.now().toString(36).slice(-5), x = O[k] || {}, g = function (id) { var e = document.getElementById('fl-' + id); return e ? e.value : ''; };
-    if (kind === 'veh') { x.immat = g('immat').toUpperCase(); x.type = g('type'); x.nom = g('nom'); x.frigo = x.type === 'FR'; x.adr = !!g('adr'); x.ct = g('ct'); x.chrono = g('chrono') || null; }
-    else { x.nom = g('nom'); x.adr = !!g('adr'); x.vm = g('vm'); x.carte = g('carte'); x.adrExp = g('adrExp') || null; }
+    if (kind === 'veh') { x.immat = g('immat').toUpperCase(); x.type = g('type'); x.nom = g('nom'); x.frigo = x.type === 'FR'; x.adr = !!g('adr'); x.ct = g('ct'); x.chrono = g('chrono') || null; x.assur = g('assur') || null; x.km = Number(g('km')) || 0; if (!x.ent) x.ent = { vid: x.km, pneu: x.km }; }
+    else { x.nom = g('nom'); x.adr = !!g('adr'); x.permis = g('permis') || null; x.vm = g('vm'); x.carte = g('carte'); x.adrExp = g('adrExp') || null; }
     O[k] = x; ui.modal = ''; commit((el.dataset.k ? 'Modifié : ' : 'Ajouté : ') + (kind === 'veh' ? x.immat : x.nom) + (el.dataset.k ? '' : ' · disponible dans le planning'));
   },
   fleetdel: function (el) {
@@ -2031,6 +2058,8 @@ var A = {
   },
   relsend: function (el) { var i = invByN(el.dataset.n); i.relances.push({ t: el.dataset.t, at: '15/12' }); ui.modal = ''; commit('Relance ' + el.dataset.t + ' envoyée pour ' + i.n, { who: 'Zoé', txt: 'Relance ' + el.dataset.t + ' envoyée à ' + cliNom(i.cli) + ' (facture ' + i.n + ').' }); },
   paid: function (el) { var i = invByN(el.dataset.n); i.st = 'payee'; commit('Règlement pointé : ' + i.n, { who: 'Zoé', txt: 'Règlement reçu et pointé : ' + i.n + '.' }); },
+  entdone: function (el) { var v = VEH[el.dataset.k], f = el.dataset.f, n = ENT_TYPES.filter(function (e) { return e[0] === f; })[0][1]; v.ent[f] = v.km; commit(n + ' enregistré, prochain à ' + kmTxt(v.km + entEvery(f)), { who: 'Zoé', txt: n + ' fait sur ' + v.immat + ' à ' + kmTxt(v.km) + '.' }); },
+  kmsim: function () { act(VEH).forEach(function (k, i) { VEH[k].km += 700 + (i * 137) % 600; }); commit('Kilomètres de la semaine ajoutés (simulation Quartix)'); },
   parcdone: function (el) {
     var d = el.dataset, obj = d.kind === 'veh' ? VEH[d.k] : DRIVERS[d.k];
     obj[d.f] = addDays(TODAY_ISO, Number(d.n));
@@ -2054,6 +2083,7 @@ document.addEventListener('click', function (e) {
 document.addEventListener('change', function (e) {
   var el = e.target, f = el.dataset && el.dataset.f; if (!f) return;
   if (f === 'photo') { photoTake(el); return; }
+  if (f === 'entevery') { S.entEvery = S.entEvery || {}; S.entEvery[el.dataset.k] = Math.max(1000, Number(el.value) || 1000); commit('Intervalle d’entretien mis à jour'); return; }
   if (f.indexOf('arch.') === 0) { ui.arch = ui.arch || { cli: '', mois: '', q: '' }; ui.arch[f.slice(5)] = el.value; render(); return; }
   if (/^(cli|vline|dline|sline|xsup|wam)\./.test(f)) {
     var P = f.split('.'), val = el.type === 'number' ? Number(el.value) : el.value, o2;
