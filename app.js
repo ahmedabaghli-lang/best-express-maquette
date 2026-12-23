@@ -624,6 +624,8 @@ function minsSince(at) { var a = at.split(':'), b = S.clock.split(':'); return M
 var SRC = { wa: ['💬', 'WhatsApp'], mail: ['📧', 'E-mail'], app: ['📱', 'Espace client'] };
 function srcOf(r) { return r.canal === 'WhatsApp' ? 'wa' : r.canal.indexOf('Mail') === 0 ? 'mail' : 'app'; }
 function srcTxt(r) { var k = srcOf(r); return k === 'app' ? (r.src === 'qr' ? 'QR code ou lien' : 'Espace client') : SRC[k][1] + (r.pdf ? ' · PDF' : ''); }
+// Bandeau de couleur « source » (téléphone)
+function srcBand(r) { var k = srcOf(r); return '<div class="srcb s-' + k + '"><span class="sbi">' + SRC[k][0] + '</span><b>' + (r.src === 'qr' ? 'Espace client · QR code' : srcTxt(r)) + '</b><span class="sp"></span><small>reçue à ' + r.at + '</small></div>'; }
 function reqState(r) { return isPending(r) ? 'todo' : r.st === 'proposee' ? 'wait' : 'done'; }
 var RST = { nouvelle: ['Nouvelle', 'st-bord'], pdf: ['PDF à lire', 'st-bord'], lu: ['Lue par l’IA', 'st-or'], proposee: ['Offre envoyée', 'st-or'], acceptee: ['Course créée', 'st-vert'], refusee: ['Refusée', 'st-gris'] };
 function inboxList() {
@@ -1559,14 +1561,14 @@ function mobileQuotes() {
   var r = ui.chiffrage && reqById(ui.chiffrage);
   if (r) return mobileQuote(r);
   return '<h2 class="mt">Cotations</h2><button class="btn p wide" style="margin-bottom:10px" data-a="gopaste">📋 Coller un message WhatsApp</button><h3 class="inbt">📨 Demandes reçues</h3>' + inboxFilters() + (inboxList().map(function (r) {
-    var pend = isPending(r), k = srcOf(r);
-    return '<a class="mcard" data-a="chiffrer" data-id="' + r.id + '"><div class="row"><b>' + esc(cliNom(r.cli)) + '</b><span class="sp"></span>' + (pend ? '<span class="pill chrono-in ' + chronoCls(r) + '" data-ts="' + r.ts + '">⏱️ ' + chronoTxt(Date.now() - r.ts) + '</span>' : '<span class="pill ' + RST[r.st][1] + '">' + RST[r.st][0] + '</span>') + '</div><span class="srcp s-' + k + '">' + SRC[k][0] + ' ' + srcTxt(r) + '</span><br><small class="muted">' + (r.st === 'pdf' ? '📎 ' + esc(r.pdf) : esc(r.from) + ' → ' + esc(r.to) + '<br>' + esc(r.goods) + ' · ' + esc(r.when)) + '</small></a>';
+    var pend = isPending(r);
+    return '<a class="mcard hasb" data-a="chiffrer" data-id="' + r.id + '">' + srcBand(r) + '<div class="row"><b>' + esc(cliNom(r.cli)) + '</b><span class="sp"></span>' + (pend ? '<span class="pill chrono-in ' + chronoCls(r) + '" data-ts="' + r.ts + '">⏱️ ' + chronoTxt(Date.now() - r.ts) + '</span>' : '<span class="pill ' + RST[r.st][1] + '">' + RST[r.st][0] + '</span>') + '</div><small class="muted">' + (r.st === 'pdf' ? '📎 ' + esc(r.pdf) : esc(r.from) + ' → ' + esc(r.to) + '<br>' + esc(r.goods) + ' · ' + esc(r.when)) + '</small></a>';
   }).join('') || '<p class="muted">Aucune demande avec ces filtres.</p>') + '<button class="btn s" style="margin:4px 0 14px" data-a="simform">' + ic('plus') + ' Simuler une demande</button><div id="wa-paste">' + waPasteCard() + '</div>' + autoCard();
 }
 function mobileQuote(r) {
   var C0 = !r.kmManual && r.canal === 'WhatsApp' ? circuit(r) : null; if (C0 && C0.km !== r.km) { r.km = C0.km; r.price = null; r.suggest = null; }
   var back = '<button class="mback" data-a="mback">' + ic('back') + ' Cotations</button>';
-  if (r.st === 'pdf') return back + '<div class="mcard"><b>📧 ' + cliNom(r.cli) + '</b><div class="msg mail" style="margin:8px 0">' + esc(r.text) + '\n📎 ' + esc(r.pdf) + '</div><button class="btn p wide" data-a="aicheck" data-id="' + r.id + '">🤖 Lire l’ordre avec l’IA</button></div>';
+  if (r.st === 'pdf') return back + '<div class="mcard hasb">' + srcBand(r) + '<b>' + cliNom(r.cli) + '</b><div class="msg mail" style="margin:8px 0">' + esc(r.text) + '\n📎 ' + esc(r.pdf) + '</div><button class="btn p wide" data-a="aicheck" data-id="' + r.id + '">🤖 Lire l’ordre avec l’IA</button></div>';
   var p = S.params, k = costOf(r.km, r.veh, { adr: r.adr }), g = gridPrice(r.cli, r.km, { adr: r.adr, urg: r.urg });
   if (r.price == null) r.price = r.clientPrice != null ? r.clientPrice : learnedPrice(r);
   if (r.suggest == null) r.suggest = r.price;
@@ -1574,7 +1576,7 @@ function mobileQuote(r) {
   var vlab = { T1: 'Fourgon 12 m³', T2: 'Porteur 20 m³ hayon', FR: 'Frigorifique 20 m³' };
   vehPick(r);
   var act = (r.st === 'nouvelle' || r.st === 'lu') ? (isApp(r) ? prepBox(r) + '<button class="btn p wide big" data-a="propose" data-id="' + r.id + '"' + (r.vehId ? '' : ' disabled') + '>✅ Valider et envoyer dans l’appli</button>' : '<button class="btn p wide big" data-a="' + (srcOf(r) === 'mail' ? 'propose' : 'waoffer') + '" data-id="' + r.id + '">' + (srcOf(r) === 'mail' ? '📧 Répondre par e-mail' : '💬 Envoyer l’offre sur WhatsApp') + '</button>') : r.st === 'proposee' ? '<button class="btn p wide big" data-a="accept" data-id="' + r.id + '">✅ Le client a dit OK : planifier</button>' : '<div class="pill st-vert" style="display:block;text-align:center;padding:10px">✅ Course ' + esc(r.course || '') + ' créée (provisoire)</div><a class="btn wide" style="margin-top:8px;text-align:center" href="#/exploitation/planning">🗓️ Voir dans le planning › puis simuler l’ordre par mail</a>';
-  return back + '<div class="mq"><div class="row"><b style="font-size:17px">' + cliNom(r.cli) + '</b><span class="sp"></span>' + (isPending(r) ? '<span class="pill chrono ' + chronoCls(r) + '" data-ts="' + r.ts + '">⏱️ ' + chronoTxt(Date.now() - r.ts) + '</span>' : '') + '</div>' +
+  return back + '<div class="mq">' + srcBand(r) + '<div class="row"><b style="font-size:17px">' + cliNom(r.cli) + '</b><span class="sp"></span>' + (isPending(r) ? '<span class="pill chrono ' + chronoCls(r) + '" data-ts="' + r.ts + '">⏱️ ' + chronoTxt(Date.now() - r.ts) + '</span>' : '') + '</div>' +
     (r.text ? '<div class="bub">' + esc(r.text) + '<small>' + r.at + '</small></div>' : '') +
     '<div class="mfacts"><div>⬆ ' + esc(r.from) + '</div><div>⬇ ' + esc(r.to) + '</div><div>🕒 ' + esc(r.when) + ' · 📦 ' + esc(r.goods) + '</div><div>🚚 <select data-f="req.veh" data-id="' + r.id + '">' + ['T1', 'T2', 'FR'].map(function (v) { return '<option value="' + v + '"' + (r.veh === v ? ' selected' : '') + '>' + vlab[v] + '</option>'; }).join('') + '</select> · ' + r.km + ' km</div><div><label><input type="checkbox" data-f="req.veille" data-id="' + r.id + '"' + (r.veille ? ' checked' : '') + '> 📦 Enlèvement la veille (nuit au dépôt)</label></div></div>' + circuitHtml(r) +
     estBox(r) + priceStep(r, true) + assignBox(r, true) + flowSteps(r) +

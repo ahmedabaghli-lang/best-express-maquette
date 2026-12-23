@@ -547,3 +547,10 @@ table.sheet input[type=checkbox]{width:17px;height:17px;cursor:pointer}
 .srcp.s-wa{background:#e3f4e8;color:#1d6b35}.srcp.s-mail{background:#fff4d6;color:#7a5200}.srcp.s-app{background:#e3f0fa;color:#1a5f8c}
 #chif{scroll-margin-top:100px}#wa-paste{scroll-margin-top:70px}.inbt{margin:4px 0}
 @media (max-width:760px){.inbf .seg{display:grid;grid-template-columns:1fr 1fr;width:100%}.inbf .seg button{padding:10px 6px}}
+
+/* v27 : source bien visible sur téléphone */
+.srcb{display:flex;align-items:center;gap:8px;padding:9px 13px;font-size:16px;color:#fff}
+.srcb .sp{flex:1}.srcb .sbi{font-size:20px;line-height:1}.srcb small{color:#fff;font-size:12.5px}
+.srcb.s-wa{background:#1d7a3a}.srcb.s-mail{background:#8a5a00}.srcb.s-app{background:#1E6FA3}
+.mcard.hasb{overflow:hidden}.mcard.hasb .srcb{margin:-13px -13px 10px}
+.mq>.srcb{border-radius:12px;margin-bottom:10px}
