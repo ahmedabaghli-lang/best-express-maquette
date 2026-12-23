@@ -524,3 +524,17 @@ table.sheet input[type=checkbox]{width:17px;height:17px;cursor:pointer}
 .phs .ph small{display:block;font-size:10.5px;line-height:1.25;margin-top:3px}
 .phchip{border:0;cursor:pointer;font:inherit;font-size:11px}
 .entb{height:8px;border-radius:6px;background:#e6ebf0;overflow:hidden;min-width:120px;margin-bottom:4px}.entb i{display:block;height:100%;background:#2E7D4F}.entb i.o{background:var(--or)}.entb i.r{background:var(--bord)}
+
+/* v25 : nouvelle course mise en avant + filtres du planning */
+.newc{display:flex;align-items:center;flex-wrap:wrap;gap:10px;background:#e3f4e8;border:2px solid #2E7D4F;border-radius:12px;padding:10px 14px;margin:12px 0;scroll-margin-top:112px}
+.newc .sp{flex:1 1 220px}.newc .nci{font-size:24px}
+.gantt .blk.neuf{border-color:#2E7D4F;outline:3px solid #2E7D4F;outline-offset:1px;z-index:3;overflow:hidden;animation:neuf 1s ease-in-out 5}
+.pmc.neuf{outline:3px solid #2E7D4F;animation:neuf 1s ease-in-out 5}
+@keyframes neuf{50%{box-shadow:0 0 0 10px rgba(46,125,79,.35)}}
+.gantt .blk.off{opacity:.18}
+.gantt .who[data-a]{cursor:pointer}
+.pfbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0 6px;padding:10px 12px;background:#fff;border:1px solid var(--ligne);border-radius:12px}
+.pfbar .inp{min-width:0;flex:1 1 150px;max-width:240px}
+.pfsum{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:#eaf4fb;border-radius:10px;padding:8px 12px;font-size:13.5px}
+@media (max-width:760px){.pfbar b{flex:1 0 100%}.pfbar .inp{flex:1 1 44%;max-width:none;font-size:16px}}
+@media (prefers-reduced-motion:reduce){.neuf{animation:none!important}}

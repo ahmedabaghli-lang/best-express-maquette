@@ -280,7 +280,7 @@ function frDate(iso) { if (!iso) return '—'; var p = iso.split('-'); return p[
 function addDays(iso, n) { var d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); var m = d.getMonth() + 1, j = d.getDate(); return d.getFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (j < 10 ? '0' : '') + j; }
 function toast(m, remote) {
   var t = document.getElementById('toast'); if (!t) return;
-  var d = document.createElement('div'); d.textContent = (remote ? '🔄 ' : '') + m; t.appendChild(d);
+  var d = document.createElement('div'); d.textContent = (remote ? '🔄 ' : '') + m; while (t.children.length > 1) t.firstChild.remove(); t.appendChild(d);
   setTimeout(function () { d.remove(); }, 4200);
 }
 function gazPct() { var p = S.params; return Math.max(0, (p.gasoil - p.gasoilRef) / p.gasoilRef * p.partCarb); }
@@ -636,6 +636,14 @@ function aiPanel(r) {
     F.map(function (f) { return '<tr><td>' + f[0] + '</td><td><b>' + esc(f[1]) + '</b></td><td style="text-align:right"><span class="pill ' + (f[2] >= 90 ? 'st-vert' : 'st-or') + '">' + f[2] + ' %</span></td></tr>'; }).join('') + '</table>' +
     '<div class="row" style="margin-top:12px"><button class="btn p" data-a="aicheck" data-id="' + r.id + '">Valider la lecture et vérifier la marge</button></div></div>';
 }
+// Premier créneau où le camion ET le livreur sont libres (l'un des deux peut être vide)
+function freeStart(veh, drv, dur, skip, pref) {
+  var P = planCourses().filter(function (c) { return c !== skip; });
+  return (pref != null ? [pref] : []).concat([7, 6, 5, 8, 9, 10, 11, 12, 13, 14, 15]).filter(function (st) { return st + dur <= 21 && !P.some(function (c) { return ((veh && c.veh === veh) || (drv && c.drv === drv)) && c.start < st + dur && c.start + c.dur > st; }); })[0];
+}
+// Heure demandée par le client dans son message (« 14h », « après-midi »), sinon null
+function wantH(r) { var m = String(r.when || '').match(/(\d{1,2})h(\d{2})?/); return m ? Number(m[1]) + Number(m[2] || 0) / 60 : /après-midi/.test(r.when || '') ? 14 : null; }
+function drvFree(r, d) { var w = wantH(r), st = freeStart(r.vehId, d, planBest({ km: r.km, need: r.veh }).dur, null, w); return st == null ? ' · déjà pris' : w == null || st === w ? ' · libre' : ' · libre à ' + hh(st); }
 function vehFreeStart(k, dur, skip) { var P = planCourses().filter(function (c) { return c !== skip; }); return [7, 6, 5, 8, 9, 10, 11, 12, 13, 14, 15].filter(function (st) { return st + dur <= 21 && !P.some(function (c) { return c.veh === k && c.start < st + dur && c.start + c.dur > st; }); })[0]; }
 function ordFiche(c) {
   var r = S.requests.filter(function (x) { return x.course === c.id; })[0] || {}, ref = 'OT-' + (50000 + (c.id.length * 7919 + c.id.charCodeAt(c.id.length - 1) * 37) % 9999);
@@ -661,8 +669,8 @@ function assignBox(r, mob) {
   var L = vehPick(r), lock = r.st === 'acceptee' || r.st === 'refusee';
   return '<div class="assign' + (r.vehId ? '' : ' miss') + '"><b>🪪 Camion annoncé au client</b> <small class="muted">le client exige l’immatriculation avant d’envoyer son ordre</small><div class="row" style="margin-top:6px;gap:8px;flex-wrap:wrap">' +
     '<label>🚚 Immatriculation <span style="color:var(--bord)">*</span> <select data-f="req.vehId" data-id="' + r.id + '"' + (lock ? ' disabled' : '') + '><option value="">— choisir —</option>' + L.map(function (k, i) { return '<option value="' + k + '"' + (r.vehId === k ? ' selected' : '') + '>' + VEH[k].immat + ' · ' + esc(VEH[k].nom) + (i === 0 ? ' ★' : '') + '</option>'; }).join('') + '</select></label>' +
-    '<label>👤 Chauffeur <small class="muted">(facultatif)</small> <select data-f="req.drvId" data-id="' + r.id + '"' + (lock ? ' disabled' : '') + '><option value="">à préciser plus tard</option>' + act(DRIVERS).filter(function (d) { return d !== 'pascal' || r.adr; }).map(function (d) { return '<option value="' + d + '"' + (r.drvId === d ? ' selected' : '') + '>' + esc(DRIVERS[d].nom) + '</option>'; }).join('') + '</select></label></div>' +
-    (r.vehId ? (vehFreeStart(r.vehId, planBest({ km: r.km, need: r.veh }).dur) == null ? '<small style="color:#8a6200">⚠️ Ce camion n’est pas libre assez longtemps demain (course longue) : sous-traitance probable, l’immatriculation pourra changer.</small>' : '<small style="color:var(--vert)">✅ Libre demain pour cette course</small>') : '<small style="color:var(--bord)">Choisissez le camion pour pouvoir envoyer l’offre.</small>') + '</div>';
+    '<label>👤 Chauffeur <small class="muted">(facultatif)</small> <select data-f="req.drvId" data-id="' + r.id + '"' + (lock ? ' disabled' : '') + '><option value="">à préciser plus tard</option>' + act(DRIVERS).filter(function (d) { return d !== 'pascal' || r.adr; }).map(function (d) { return '<option value="' + d + '"' + (r.drvId === d ? ' selected' : '') + '>' + esc(DRIVERS[d].nom) + (lock ? '' : drvFree(r, d)) + '</option>'; }).join('') + '</select></label></div>' +
+    (r.st === 'acceptee' ? '<small style="color:var(--vert)">✅ Course créée dans le planning</small>' : r.vehId ? (vehFreeStart(r.vehId, planBest({ km: r.km, need: r.veh }).dur) == null ? '<small style="color:#8a6200">⚠️ Ce camion n’est pas libre assez longtemps demain (course longue) : sous-traitance probable, l’immatriculation pourra changer.</small>' : '<small style="color:var(--vert)">✅ Libre demain pour cette course</small>') : '<small style="color:var(--bord)">Choisissez le camion pour pouvoir envoyer l’offre.</small>') + '</div>';
 }
 function quotePanel(r) {
   var p = S.params;
@@ -699,6 +707,38 @@ function quotePanel(r) {
 
 /* Planning du soir */
 var H0 = 5, H1 = 20;
+// Ouvre le planning sur une course : filtres vidés, course mise en avant et amenée à l'écran
+function showInPlan(id) {
+  ui.sel = id; ui.newC = id; ui.pf = null; ui.pview = 'liste';
+  var t = document.getElementById('toast'); if (t) t.innerHTML = '';
+  go('#/exploitation/planning');
+  setTimeout(function () { var e = document.querySelector(isTel() ? '.pmc[data-pid="' + id + '"]' : '.newc'); if (e) e.scrollIntoView({ block: isTel() ? 'center' : 'start', behavior: 'smooth' }); }, 250);
+}
+function newBanner(P) {
+  var c = P.filter(function (x) { return x.id === ui.newC; })[0]; if (!c) return '';
+  var r = S.requests.filter(function (x) { return x.course === c.id; })[0] || {}, autre = r.when && !/^demain|^mercredi/i.test(r.when), w = wantH(r);
+  return '<div class="newc"><span class="nci">✅</span><div class="sp"><b>Nouvelle course ' + c.id + ' ajoutée ' + (c.sub ? 'en sous-traitance' : c.drv ? 'sur la ligne de ' + DRIVERS[c.drv].nom : ': livreur à choisir') + '</b><br>' + hh(c.start) + ' → ' + hh(c.start + c.dur) + ' · ' + esc(c.from) + ' → ' + esc(c.to) + (c.veh ? ' · 🚚 ' + VEH[c.veh].immat : '') + (autre ? '<br><small>Date demandée : ' + esc(r.when) + '. La maquette affiche une seule journée, le mercredi 16.</small>' : '') + (w != null && c.start !== w ? '<br><small>Demandée vers ' + hh(w) + ' : placée au premier créneau libre.</small>' : '') + '</div>' +
+    (c.prov ? '<button class="btn s" data-a="ordok" data-id="' + c.id + '">📧 Simuler l’arrivée de l’ordre</button>' : '') + '<button class="btn s" data-a="newcx" title="Fermer">✕</button></div>';
+}
+// Filtres du planning : livreur, véhicule, statut, recherche de course
+function pf() { return ui.pf || (ui.pf = { drv: '', veh: '', st: '', q: '' }); }
+function pfOn() { var f = pf(); return !!(f.drv || f.veh || f.st || f.q); }
+function pfMatch(c) {
+  var f = pf(), t = [c.id, cliNom(c.cli), c.from, c.to, c.goods].join(' ').toLowerCase();
+  return (!f.drv || (f.drv === 'sub' ? !!c.sub : f.drv === '-' ? !c.drv && !c.sub : c.drv === f.drv)) && (!f.veh || c.veh === f.veh) && (!f.st || planStatus(c)[1] === f.st) && (!f.q || t.indexOf(f.q.toLowerCase()) >= 0);
+}
+function pfSendable(L, issues) { return L.filter(function (c) { return planStatus(c)[1] === 'ok' && !issues.some(function (i) { return i.lvl === 'r' && i.id === c.id; }); }); }
+function pfBar(P, V, issues) {
+  var f = pf(), opt = function (v, l, cur) { return '<option value="' + v + '"' + (cur === v ? ' selected' : '') + '>' + l + '</option>'; };
+  var h = '<div class="pfbar"><b>🔎 Filtrer</b><select class="inp" data-f="pf.drv" aria-label="Livreur">' + opt('', '👤 Tous les livreurs', f.drv) + act(DRIVERS).map(function (d) { return opt(d, DRIVERS[d].nom, f.drv); }).join('') + opt('-', '❓ À choisir', f.drv) + opt('sub', '🤝 Sous-traitance', f.drv) + '</select>' +
+    '<select class="inp" data-f="pf.veh" aria-label="Véhicule">' + opt('', '🚚 Tous les véhicules', f.veh) + act(VEH).map(function (v) { return opt(v, VEH[v].immat + ' · ' + esc(VEH[v].nom), f.veh); }).join('') + '</select>' +
+    '<select class="inp" data-f="pf.st" aria-label="Statut">' + opt('', '🚦 Tous les statuts', f.st) + opt('prov', '🟡 Provisoire', f.st) + opt('val', '🔵 À compléter', f.st) + opt('ok', '🟢 Prête', f.st) + opt('env', '✅ Mission envoyée', f.st) + '</select>' +
+    '<input class="inp" type="search" data-f="pf.q" aria-label="Course" placeholder="📦 Course : n°, client, ville" value="' + esc(f.q) + '">' + (pfOn() ? '<button class="btn s" data-a="pfreset">✕ Tout afficher</button>' : '') + '</div>';
+  if (!pfOn()) return h;
+  var ca = V.reduce(function (s, c) { return s + (c.price || 0); }, 0), mg = V.reduce(function (s, c) { return s + (c.price || 0) - courseCost(c); }, 0), n = pfSendable(V, issues).length, w = V.length - n - V.filter(function (c) { return planStatus(c)[1] === 'env'; }).length;
+  return h + '<div class="pfsum"><span><b>' + V.length + ' course' + (V.length > 1 ? 's' : '') + ' sur ' + P.length + '</b>' + (V.length ? ' · ' + hh(Math.min.apply(null, V.map(function (c) { return c.start; }))) + ' → ' + hh(Math.max.apply(null, V.map(function (c) { return c.start + c.dur; }))) + ' · ' + eur(ca) + ' HT · marge ' + eur(mg) : ' : ' + (f.drv && DRIVERS[f.drv] && !f.veh && !f.st && !f.q ? DRIVERS[f.drv].nom + ' est disponible toute la journée' : 'aucune ne correspond')) + (w ? ' · <span class="muted">' + w + ' pas encore prête' + (w > 1 ? 's' : '') + ' à envoyer</span>' : '') + '</span><span class="sp"></span>' +
+    (n ? '<button class="btn s p" data-a="pfsend">📲 Envoyer ' + (n > 1 ? 'ces ' + n + ' missions' : 'cette mission') + (f.drv && DRIVERS[f.drv] ? ' à ' + DRIVERS[f.drv].nom : '') + '</button>' : '') + '</div>';
+}
 function planCourses() { return S.courses.filter(function (c) { return c.plan; }); }
 function planIssues() {
   var P = planCourses(), out = [];
@@ -731,15 +771,15 @@ function planIssues() {
   return out;
 }
 var COLORS = { sf: '#9D2015', tn: '#1E6FA3', cv: '#5a7d2a', am: '#b5651d', na: '#6b4fa0', ec: '#0f7c7c', rl: '#a3307a', pm: '#2f5f9e' };
-function planStatus(c) { return c.prov ? ['🟡 Provisoire · attend l’ordre', 'prov'] : (!c.drv && !c.sub) || (!c.veh && !c.sub) ? ['🔵 À compléter', 'val'] : S.planValidated ? ['✅ Mission envoyée', 'env'] : ['🟢 Prête', 'ok']; }
+function planStatus(c) { return c.prov ? ['🟡 Provisoire · attend l’ordre', 'prov'] : (!c.drv && !c.sub) || (!c.veh && !c.sub) ? ['🔵 À compléter', 'val'] : S.planValidated || c.sent ? ['✅ Mission envoyée', 'env'] : ['🟢 Prête', 'ok']; }
 function planMobile(P, issues) {
   var G = act(DRIVERS).map(function (d) { return [d, DRIVERS[d].nom + (DRIVERS[d].adr ? ' ☢️' : ''), P.filter(function (c) { return c.drv === d && !c.sub; })]; });
   G.push(['', '❓ Chauffeur à choisir', P.filter(function (c) { return !c.drv && !c.sub; })], ['sub', '🤝 Sous-traitance', P.filter(function (c) { return c.sub; })]);
-  return '<p class="note" style="margin:0 0 6px">✋ Maintenez ⠿ et glissez une course vers le haut ou le bas : changez son ordre ou son chauffeur, les heures se recalent seules.</p><div class="pmob">' + G.filter(function (g) { return g[2].length || (g[0] && g[0] !== 'sub'); }).map(function (g) {
+  return '<p class="note" style="margin:0 0 6px">✋ Maintenez ⠿ et glissez une course vers le haut ou le bas : changez son ordre ou son chauffeur, les heures se recalent seules.</p><div class="pmob">' + G.filter(function (g) { return g[2].length || (g[0] && g[0] !== 'sub' && (!pfOn() || pf().drv === g[0])); }).map(function (g) {
     return '<div class="pmg" data-pdrv="' + g[0] + '"><div class="pmh"><b>' + g[1] + '</b><small class="muted">' + (g[2].length ? g[2].length + ' course' + (g[2].length > 1 ? 's' : '') + ' · ' + hh(g[2][0].start) + ' → ' + hh(Math.max.apply(null, g[2].map(function (c) { return c.start + c.dur; }))) : 'disponible') + '</small></div>' +
       g[2].map(function (c) { var st = planStatus(c), bad = issues.filter(function (i) { return i.id === c.id && i.lvl === 'r'; })[0];
-        return '<div class="pmc' + (bad ? ' bad' : '') + '" data-pid="' + c.id + '" style="border-left-color:' + (COLORS[c.cli] || '#90C3E3') + '"><div class="row"><span class="pgrip" title="Maintenir et glisser">⠿</span><b class="pmt">' + hh(c.start) + ' → ' + hh(c.start + c.dur) + '</b><span class="sp"></span><span class="fst ' + st[1] + '">' + st[0] + '</span></div>' +
-          '<div><b>' + c.id + '</b> · ' + esc(cliNom(c.cli)) + '</div><div class="muted">⬆ ' + esc(c.from) + '<br>⬇ ' + esc(c.to) + '</div>' +
+        return '<div class="pmc' + (bad ? ' bad' : '') + (ui.newC === c.id ? ' neuf' : '') + '" data-pid="' + c.id + '" style="border-left-color:' + (COLORS[c.cli] || '#90C3E3') + '"><div class="row"><span class="pgrip" title="Maintenir et glisser">⠿</span><b class="pmt">' + hh(c.start) + ' → ' + hh(c.start + c.dur) + '</b><span class="sp"></span><span class="fst ' + st[1] + '">' + st[0] + '</span></div>' +
+          '<div>' + (ui.newC === c.id ? '<span class="pill st-vert">🆕 Nouvelle</span> ' : '') + '<b>' + c.id + '</b> · ' + esc(cliNom(c.cli)) + '</div><div class="muted">⬆ ' + esc(c.from) + '<br>⬇ ' + esc(c.to) + '</div>' +
           (c.sub ? '<div>🤝 ' + esc(c.sub.partner) + '</div>' : '<div class="row pmsel"><select data-f="plan.drv" data-id="' + c.id + '"><option value="">👤 à choisir</option>' + act(DRIVERS).map(function (d) { return '<option value="' + d + '"' + (c.drv === d ? ' selected' : '') + '>👤 ' + DRIVERS[d].nom + '</option>'; }).join('') + '</select><select data-f="plan.veh" data-id="' + c.id + '"><option value="">🚚 à choisir</option>' + act(VEH).map(function (v) { return '<option value="' + v + '"' + (c.veh === v ? ' selected' : '') + '>🚚 ' + VEH[v].immat + '</option>'; }).join('') + '</select></div>') +
           (c.prov ? '<button class="btn s wide" data-a="ordok" data-id="' + c.id + '">📧 Simuler l’ordre reçu par mail</button>' : '') + (bad ? '<div class="pmw">⛔ ' + esc(bad.txt) + '</div>' : '') + '</div>'; }).join('') + '</div>'; }).join('') + '</div>';
 }
@@ -750,28 +790,29 @@ function exPlanning() {
   var h = '<div class="row"><div><h2 style="margin:0">Planning du soir · mercredi 16 décembre</h2><span class="muted">' + P.length + ' courses confirmées · ' + eur(ca) + ' HT · marge prévue ' + eur(mg) + ' · livreur et véhicule déjà proposés (★)</span></div><span class="sp"></span>' +
     (S.planValidated ? '<span class="pill st-vert">✅ Validé · missions envoyées</span> <button class="btn s" data-a="planmsgs">Revoir les messages</button>' : '<button class="btn p" data-a="planvalid"' + (blocking ? ' disabled title="Résoudre les alertes rouges d’abord"' : '') + '>Valider et envoyer les missions</button>') + '</div>';
   h += issues.length ? issues.map(function (i) { return '<div class="alert ' + i.lvl + '">' + (i.lvl === 'r' ? '⛔' : '⚠️') + ' <span class="sp">' + esc(i.txt) + '</span>' + (i.fix ? '<button class="btn s" data-a="shift" data-id="' + i.fix + '">Décaler ' + i.fix + ' après la 1re course ADR et prévenir le client</button>' : '') + '</div>'; }).join('') : '<div class="alert g">✅ Aucun conflit : ADR, frigo, véhicules, échéances et horaires sont cohérents.</div>';
-  h += pickupCard();
+  h += pickupCard() + newBanner(P);
+  var V = P.filter(pfMatch), on = pfOn(), hit = function (c) { return !on || V.indexOf(c) >= 0; };
   var scale = '', grid = '';
   for (var t = H0; t <= H1; t++) { scale += '<span style="left:' + ((t - H0) / (H1 - H0) * 100) + '%">' + t + 'h</span>'; grid += '<div class="grid-l" style="left:' + ((t - H0) / (H1 - H0) * 100) + '%"></div>'; }
-  h += '<div class="row" style="margin-top:12px"><small class="muted">✋ Glissez une course pour changer d’heure ou de livreur · double-cliquez sur une ligne vide pour créer un créneau</small><span class="sp"></span><button class="btn s p" data-a="slotnew">＋ Créer un créneau</button></div>';
+  h += '<div class="row" style="margin-top:12px"><small class="muted">✋ Glissez une course pour changer d’heure ou de livreur · double-cliquez sur une ligne vide pour créer un créneau</small><span class="sp"></span><button class="btn s p" data-a="slotnew">＋ Créer un créneau</button></div>' + pfBar(P, V, issues);
   if (isTel()) {
     h += '<div class="seg" style="margin:10px 0"><button class="' + (ui.pview !== 'frise' ? 'on' : '') + '" data-a="pview" data-k="liste">📋 Liste</button><button class="' + (ui.pview === 'frise' ? 'on' : '') + '" data-a="pview" data-k="frise">📊 Frise horaire</button></div>';
-    if (ui.pview !== 'frise') return h + planMobile(P, issues);
+    if (ui.pview !== 'frise') return h + planMobile(V, issues);
     h += '<div class="gscroll">';
   }
   h += '<div class="gantt" style="margin:12px 0"><div class="hrs"><div style="padding:4px 10px">Livreur</div><div class="scale">' + scale + '</div></div>' +
-    act(DRIVERS).map(function (d) {
+    act(DRIVERS).filter(function (d) { return !on || pf().drv === d || V.some(function (c) { return c.drv === d; }); }).map(function (d) {
       var mine = P.filter(function (c) { return c.drv === d; });
-      return '<div class="ln"><div class="who"><b>' + DRIVERS[d].nom + (DRIVERS[d].adr ? ' ☢️' : '') + '</b><small class="muted">' + (mine.length ? mine.length + ' course' + (mine.length > 1 ? 's' : '') : 'disponible') + '</small></div><div class="bar" data-drv="' + d + '" title="Glissez une course ici, ou double-cliquez pour créer un créneau">' + grid +
-        mine.map(function (c) { return '<div class="blk' + (ui.sel === c.id ? ' sel' : '') + (c.prov ? ' prov' : '') + '" draggable="true" data-drag="' + c.id + '" data-a="selplan" data-id="' + c.id + '" style="left:' + ((c.start - H0) / (H1 - H0) * 100) + '%;width:' + (c.dur / (H1 - H0) * 100) + '%;background:' + (COLORS[c.cli] || '#666') + '" title="' + c.id + '">' + hh(c.start) + ' ' + c.id + '<br>' + esc(c.to.split(',')[0]) + '</div>'; }).join('') + '</div></div>';
-    }).join('') + (P.some(function (c) { return c.sub; }) ? '<div class="ln"><div class="who"><b>🤝 Sous-traitance</b><small class="muted">partenaire</small></div><div class="bar">' + grid + P.filter(function (c) { return c.sub; }).map(function (c) { return '<div class="blk" style="left:' + ((c.start - H0) / (H1 - H0) * 100) + '%;width:' + (Math.min(c.dur, H1 - c.start) / (H1 - H0) * 100) + '%;background:#8a94a0">' + hh(c.start) + ' ' + c.id + '<br>' + esc(c.to.split(',')[0]) + '</div>'; }).join('') + '</div></div>' : '') + '</div>';
+      return '<div class="ln"><div class="who" data-a="pfdrv" data-k="' + d + '" title="Voir seulement ' + DRIVERS[d].nom + '"><b>' + DRIVERS[d].nom + (DRIVERS[d].adr ? ' ☢️' : '') + '</b><small class="muted">' + (mine.length ? mine.length + ' course' + (mine.length > 1 ? 's' : '') : 'disponible') + '</small></div><div class="bar" data-drv="' + d + '" title="Glissez une course ici, ou double-cliquez pour créer un créneau">' + grid +
+        mine.map(function (c) { return '<div class="blk' + (ui.sel === c.id ? ' sel' : '') + (c.prov ? ' prov' : '') + (ui.newC === c.id ? ' neuf' : '') + (hit(c) ? '' : ' off') + '" draggable="true" data-drag="' + c.id + '" data-a="selplan" data-id="' + c.id + '" style="left:' + ((c.start - H0) / (H1 - H0) * 100) + '%;width:' + (c.dur / (H1 - H0) * 100) + '%;background:' + (COLORS[c.cli] || '#666') + '" title="' + c.id + '">' + hh(c.start) + ' ' + c.id + '<br>' + esc(c.to.split(',')[0]) + '</div>'; }).join('') + '</div></div>';
+    }).join('') + (V.some(function (c) { return c.sub; }) ? '<div class="ln"><div class="who"><b>🤝 Sous-traitance</b><small class="muted">partenaire</small></div><div class="bar">' + grid + V.filter(function (c) { return c.sub; }).map(function (c) { return '<div class="blk' + (ui.newC === c.id ? ' neuf' : '') + '" style="left:' + ((c.start - H0) / (H1 - H0) * 100) + '%;width:' + (Math.min(c.dur, H1 - c.start) / (H1 - H0) * 100) + '%;background:#8a94a0">' + hh(c.start) + ' ' + c.id + '<br>' + esc(c.to.split(',')[0]) + '</div>'; }).join('') + '</div></div>' : '') + '</div>';
   if (isTel()) h += '</div><small class="muted">↔️ Faites glisser la frise avec le doigt</small>';
   h += '<div class="row" style="font-size:12px;gap:12px">' + Object.keys(COLORS).filter(function (k) { return CLIENTS[k]; }).map(function (k) { return '<span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:' + COLORS[k] + '"></span> ' + CLIENTS[k].nom + '</span>'; }).join('') + '</div>';
-  h += '<div class="card" style="margin-top:12px"><div class="tscroll"><table><tr><th>Créneau</th><th>Course</th><th>Besoin</th><th>Livreur</th><th>Véhicule</th><th>Pourquoi ce choix</th><th>Marge</th></tr>' +
-    P.map(function (c) {
+  h += '<div class="card" style="margin-top:12px"><div class="tscroll"><table><tr><th>Créneau</th><th>Course</th><th>Besoin</th><th>Livreur</th><th>Véhicule</th><th>Pourquoi ce choix</th><th>Marge</th></tr>' + (V.length ? '' : '<tr><td colspan="7" class="muted">Aucune course avec ces filtres.</td></tr>') +
+    V.map(function (c) {
       var bad = issues.some(function (i) { return i.id === c.id && i.lvl === 'r'; });
       var m = (c.price || 0) - courseCost(c);
-      return '<tr style="' + (ui.sel === c.id ? 'background:var(--or-l)' : '') + '"><td><b>' + hh(c.start) + '</b><br><small>fin ~' + hh(c.start + c.dur) + '</small></td><td><b>' + c.id + '</b> · ' + cliNom(c.cli) + '<br><small>' + esc(c.from) + ' → ' + esc(c.to) + '</small></td><td>' + esc(c.goods) + (c.adr ? ' <span class="pill st-bord">ADR</span>' : '') + (c.need === 'FR' ? ' <span class="pill st-ciel">❄ frigo</span>' : '') + '</td>' +
+      return '<tr style="' + (ui.sel === c.id ? 'background:var(--or-l)' : '') + '"><td><b>' + hh(c.start) + '</b><br><small>fin ~' + hh(c.start + c.dur) + '</small></td><td><b>' + c.id + '</b> · ' + cliNom(c.cli) + '<br><small>' + esc(c.from) + ' → ' + esc(c.to) + '</small>' + (c.prov ? '' : '<br><span class="fst ' + planStatus(c)[1] + '">' + planStatus(c)[0] + '</span>') + '</td><td>' + esc(c.goods) + (c.adr ? ' <span class="pill st-bord">ADR</span>' : '') + (c.need === 'FR' ? ' <span class="pill st-ciel">❄ frigo</span>' : '') + '</td>' +
         '<td><select data-f="plan.drv" data-id="' + c.id + '"><option value="">à choisir</option>' + act(DRIVERS).map(function (d) { return '<option value="' + d + '"' + (c.drv === d ? ' selected' : '') + '>' + DRIVERS[d].nom + (DRIVERS[d].adr ? ' (ADR)' : '') + '</option>'; }).join('') + '<option value="sub"' + (c.sub ? ' selected' : '') + '>🤝 Sous-traiter</option></select></td>' +
         (c.sub ? '<td><small>' + esc(c.sub.partner) + '<br>coût d’achat ' + eur(c.sub.cost) + '</small></td>' : '<td><select data-f="plan.veh" data-id="' + c.id + '"><option value="">à choisir</option>' + act(VEH).map(function (v) { return '<option value="' + v + '"' + (c.veh === v ? ' selected' : '') + '>' + VEH[v].nom + ' · ' + VEH[v].immat + '</option>'; }).join('') + '</select></td>') +
         '<td>' + (c.prov ? '<span class="pill st-or">⏳ Provisoire : ordre par mail attendu</span> <button class="btn s" data-a="ordok" data-id="' + c.id + '">📧 Simuler l’arrivée de l’ordre</button><br>' : '') + (c.veille ? '<span class="pill st-ciel">📦 chargée la veille</span><br>' : '') + '★ ' + esc(c.why || '') + (c.regroup ? '<br><span class="pill st-vert">Retour chargé : −135 km à vide</span>' : '') + (bad ? '<br><span class="pill st-bord">à corriger</span>' : '') + '</td><td style="color:' + (m < 0 ? 'var(--bord)' : 'inherit') + '">' + eur(m) + '</td></tr>';
@@ -779,9 +820,9 @@ function exPlanning() {
     '<p class="note">Valider envoie à chaque livreur sa mission (adresses, créneau, consignes) et à chaque client un rappel avec le nom du chauffeur, l’immatriculation et son créneau, rien d’autre. Les courses regroupées dans un même camion n’apparaissent jamais chez les autres clients.</p></div>';
   return h;
 }
-function planMessages() {
-  var P = planCourses();
-  var h = '<h2>Messages envoyés à 20h10</h2><div class="grid g2"><div><h3>🚚 Missions des livreurs</h3>';
+function planMessages(only) {
+  var P = only || planCourses();
+  var h = '<h2>' + (only ? 'Missions envoyées : ' + only.length + ' course' + (only.length > 1 ? 's' : '') : 'Messages envoyés à 20h10') + '</h2><div class="grid g2"><div><h3>🚚 Missions des livreurs</h3>';
   act(DRIVERS).forEach(function (d) {
     var mine = P.filter(function (c) { return c.drv === d; }).sort(function (a, b) { return a.start - b.start; });
     if (!mine.length) return;
@@ -1368,7 +1409,7 @@ function parseWa(t, cliSel) {
   Object.keys(CLIENTS).forEach(function (k) { var c = CLIENTS[k]; if (c.archived) return; var nom = c.nom.toLowerCase().split(' ')[0]; if (low.indexOf(c.contact.toLowerCase()) >= 0 || low.indexOf(nom) >= 0) cli = cli || k; });
   return { from: fromT || cap(A), to: toT || cap(B), km: km, kmEst: est, goods: goods, veh: veh, adr: adr, urg: urg, when: when, cli: cli };
 }
-var WA_EX = ['Bonjour Pascal, demain 14h 4 palettes de Elbeuf vers Évreux, c’est possible ? Julie', 'Salut, vendredi matin 6 palettes du Havre à Paris Gennevilliers, tu me fais un prix ? Karim', 'Bonjour, urgent : 12 colis à récupérer à Rouen pour Caen cet après-midi. Merci, Claire', 'Pascal, jeudi 7h, 3 palettes produits frais Rouen → Lille, en frigo stp. Hugo'];
+var WA_EX = ['Salut, demain matin 6 palettes du Havre à Paris Gennevilliers, tu me fais un prix ? Karim', 'Bonjour Pascal, demain 14h 4 palettes de Elbeuf vers Évreux, c’est possible ? Julie', 'Bonjour, urgent : 12 colis à récupérer à Rouen pour Caen cet après-midi. Merci, Claire', 'Pascal, demain 7h, 3 palettes produits frais Rouen → Lille, en frigo stp. Hugo'];
 function geoKey(t) { var low = String(t || '').toLowerCase(), best = null; Object.keys(GEO).forEach(function (c) { var i = low.indexOf(c); if (i >= 0 && (best === null || i < best.i)) best = { c: c === 'havre' ? 'le havre' : c, i: i }; }); return best ? best.c : null; }
 function circuit(r) {
   var a = geoKey(r.from), b = geoKey(r.to), D = 'grand-quevilly';
@@ -1435,7 +1476,7 @@ document.addEventListener('keydown', function (e) {
     if (e.key === 'ArrowRight') { A.fgo({ dataset: { i: (ui.fi || 0) + 1 } }); return; }
     if (e.key === 'ArrowLeft') { A.fgo({ dataset: { i: (ui.fi || 0) - 1 } }); return; }
   } if (e.target.id === 'help-q' && e.key === 'Enter') { e.preventDefault(); helpAsk(e.target.value); } });
-document.addEventListener('input', function (e) { if (e.target.id === 'wa-q') { var r = document.getElementById('wa-res'); if (r) r.innerHTML = cliResults(e.target.value); } });
+document.addEventListener('input', function (e) { if (e.target.dataset && e.target.dataset.f === 'pf.q') { var at = e.target.selectionStart; pf().q = e.target.value; render(); var e3 = document.querySelector('[data-f="pf.q"]'); e3.focus(); try { e3.setSelectionRange(at, at); } catch (x) {} return; } if (e.target.id === 'wa-q') { var r = document.getElementById('wa-res'); if (r) r.innerHTML = cliResults(e.target.value); } });
 function _noop() {
 }
 function isApp(r) { return r.canal === 'Formulaire' || r.canal === 'Appli'; }
@@ -1574,7 +1615,7 @@ function viewClient(cli, tab) {
       Object.keys(CLIENTS).map(function (k) { return '<a class="space c" href="#/client/' + k + '"><div class="ic">🏢</div><h3>' + CLIENTS[k].nom + '</h3><p class="muted">' + CLIENTS[k].contact + '</p></a>'; }).join('') +
       '</div><div class="lock" style="margin-top:14px">🔒 Ouvrez Seine Fret puis Trans Normandie : ce matin leurs palettes sont dans le même camion, mais aucun des deux ne le voit.</div>';
   }
-  var C = S.courses.filter(function (c) { return c.cli === cli && (!c.plan || S.planValidated || c.fromQuote); });
+  var C = S.courses.filter(function (c) { return c.cli === cli && (!c.plan || S.planValidated || c.sent || c.fromQuote); });
   var props = S.requests.filter(function (r) { return r.cli === cli && r.st === 'proposee'; });
   var inv = S.invoices.filter(function (i) { return i.cli === cli; });
   var T = [['suivi', '📍 Mes courses du jour'], ['courses', '📄 Historique et documents'], ['factures', '💶 Factures'], ['demande', '➕ Demander une course']];
@@ -1982,15 +2023,17 @@ var A = {
     var orig = cN ? { veh: cN.veh, drv: cN.drv, sub: cN.sub, start: cN.start, why: cN.why } : null, clash = false;
     if (cN && r.vehId && VEH[r.vehId]) { cN.veh = r.vehId; cN.sub = null;
       var Po = planCourses().filter(function (c) { return c !== cN; }), fr = function (f, v, st) { return !Po.some(function (c) { return c[f] === v && c.start < st + cN.dur && c.start + c.dur > st; }); };
-      if (!cN.veille && !fr('veh', r.vehId, cN.start)) { var st2 = vehFreeStart(r.vehId, cN.dur, cN); if (st2 != null) cN.start = st2; }
+      if (!cN.veille) { var w2 = wantH(r), st2 = freeStart(r.vehId, r.drvId, cN.dur, cN, w2 != null ? w2 : cN.start); if (st2 == null) st2 = vehFreeStart(r.vehId, cN.dur, cN); if (st2 != null) cN.start = st2; }
       if (!r.drvId && cN.drv && !fr('drv', cN.drv, cN.start)) cN.drv = act(DRIVERS).filter(function (d) { return d !== 'pascal' && fr('drv', d, cN.start); })[0] || null;
       clash = !cN.veille && !fr('veh', r.vehId, cN.start); }
-    if (cN && r.drvId && DRIVERS[r.drvId]) { cN.drv = r.drvId; cN.sub = null; }
+    if (cN && r.drvId && DRIVERS[r.drvId]) { cN.drv = r.drvId; cN.sub = null;
+      if (!cN.veille && !clash) { var st3 = freeStart(cN.veh, cN.drv, cN.dur, cN, cN.start); if (st3 != null) cN.start = st3; } }
     if (clash) { Object.assign(cN, orig); cN.why = '⚠️ ' + VEH[r.vehId].immat + ' annoncé au client mais pris toute la journée : ' + (orig.sub ? 'sous-traitance proposée' : 'autre camion proposé') + ', prévenir le client du changement d’immatriculation'; }
     else if (cN && (r.vehId || r.drvId)) cN.why = 'Annoncé au client dans l’offre : ' + (r.vehId ? VEH[r.vehId].immat : '') + (r.drvId ? ', ' + DRIVERS[r.drvId].nom : ', chauffeur à préciser') + (cN.veille ? ' · livraison tôt, chargé la veille' : '');
     if (r.veille) { var nd = nearestDrv(r.from); (S.pickups = S.pickups || []).push({ id: id + '-E', course: id, cli: r.cli, from: r.from, goods: r.goods, drv: nd.d, why: DRIVERS[nd.d].nom + ' est le plus proche (finit à ' + nd.from + ', ' + nd.dist + ' km du chargement)' }); }
     r.st = 'acceptee'; r.course = id;
     commit('Accord de ' + cliNom(r.cli) + ' : course ' + id + (cN && cN.prov ? ' créée en provisoire (en attente de l’ordre par mail)' : ' créée') + (r.veille ? ' · enlèvement à faire aujourd’hui' : ''), { who: cliNom(r.cli), txt: 'Devis accepté (' + eur(r.price) + ' HT). Course ' + id + ' créée dans le planning, confirmation envoyée.' });
+    if (route().space === 'exploitation' && !EMBED) showInPlan(id);
   },
   redo: function (el) {
     var m = S.models.filter(function (x) { return x.id === el.dataset.id; })[0];
@@ -2010,6 +2053,14 @@ var A = {
     go('#/client/' + cli + '/suivi');
     toast(auto ? '✅ Demande reçue et offre prête en quelques secondes !' : '✅ Demande reçue ! Accusé de réception envoyé par mail. Proposition complète sous 10 minutes.');
     phoneNotif('📝 Nouvelle demande · ' + cliNom(cli), r.goods + ', ' + r.from + ' → ' + r.to + '. Touchez pour chiffrer.');
+  },
+  newcx: function () { ui.newC = null; ui.sel = null; render(); },
+  pfreset: function () { ui.pf = null; render(); },
+  pfdrv: function (el) { var f = pf(); f.drv = f.drv === el.dataset.k ? '' : el.dataset.k; render(); },
+  pfsend: function () {
+    var L = pfSendable(planCourses().filter(pfMatch), planIssues()); if (!L.length) return;
+    L.forEach(function (c) { c.sent = true; c.st = 'planifiee'; }); ui.modal = planMessages(L);
+    commit(L.length + ' mission' + (L.length > 1 ? 's envoyées' : ' envoyée'), { who: 'Pascal', txt: 'Missions envoyées avant la validation du soir : ' + L.map(function (c) { return c.id; }).join(', ') + '. Clients prévenus.' });
   },
   selplan: function (el) { ui.sel = el.dataset.id; render(); },
   shift: function (el) {
@@ -2098,6 +2149,7 @@ document.addEventListener('change', function (e) {
   if (f === 'bkchk') { ui.bank[Number(el.dataset.i)].on = el.checked; ui.modal = bankModal(); render(); return; }
   if (f === 'bsel') { SEL()[el.dataset.k] = el.checked; render(); return; }
   if (f === 'bselall') { (ui.bvis || []).forEach(function (k) { SEL()[k] = el.checked; }); render(); return; }
+  if (f.indexOf('pf.') === 0) { pf()[f.slice(3)] = el.value; render(); return; }
   if (f === 'bcli') { ui.bcli = el.value; render(); return; }
   if (f === 'bq') { ui.bq = el.value; render(); var e2 = document.querySelector('[data-f=bq]'); if (e2) { e2.focus(); e2.setSelectionRange(e2.value.length, e2.value.length); } return; }
   if (f.indexOf('per.') === 0) { ui[f.slice(4)] = el.value; render(); return; }
@@ -2123,6 +2175,7 @@ document.addEventListener('change', function (e) {
   if (f === 'pick.drv') { var px = S.pickups.filter(function (q) { return q.id === el.dataset.id; })[0]; px.drv = el.value; px.why = 'Choisi par Pascal'; commit('Enlèvement confié à ' + DRIVERS[el.value].nom); return; }
   if (f.indexOf('plan.') === 0) {
     var cc = byId(el.dataset.id);
+    cc.sent = false;
     if (f === 'plan.drv' && el.value === 'sub') { cc.sub = { partner: 'Transports Partenaire Vexin', cost: Math.round((cc.price || 0) * 0.82) }; cc.drv = null; cc.veh = null; cc.why = 'Sous-traitée par Pascal'; }
     else { if (f === 'plan.drv' && cc.sub) { cc.sub = null; cc.veh = null; } cc[f.slice(5)] = el.value || null; cc.why = 'Choix de Pascal'; }
     ui.sel = cc.id; commit(); return;
@@ -2156,7 +2209,7 @@ document.addEventListener('change', function (e) {
     var i = t.ref ? P.findIndex(function (x) { return x.id === t.ref; }) + (t.before ? 0 : 1) : P.length;
     P.splice(i, 0, c); var t0 = Math.min.apply(null, P.map(function (x) { return x.start; }));
     if (drv !== null) { var cur = t0; P.forEach(function (x) { x.start = cur; cur = Math.round((x.start + x.dur + 0.5) * 4) / 4; }); }
-    var old = c.drv; c.drv = drv; c.sub = null; c.why = 'Déplacé par Pascal sur téléphone';
+    var old = c.drv; c.drv = drv; c.sub = null; c.sent = false; c.why = 'Déplacé par Pascal sur téléphone';
     commit(c.id + (drv ? ' → ' + DRIVERS[drv].nom + ' à ' + hh(c.start) : ' → chauffeur à choisir') , old !== drv ? { who: 'Pascal', txt: c.id + ' confiée à ' + (drv ? DRIVERS[drv].nom : '« à choisir »') + ', heures recalées.' } : null);
   }
   document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
