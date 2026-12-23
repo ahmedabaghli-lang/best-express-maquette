@@ -538,3 +538,12 @@ table.sheet input[type=checkbox]{width:17px;height:17px;cursor:pointer}
 .pfsum{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:#eaf4fb;border-radius:10px;padding:8px 12px;font-size:13.5px}
 @media (max-width:760px){.pfbar b{flex:1 0 100%}.pfbar .inp{flex:1 1 44%;max-width:none;font-size:16px}}
 @media (prefers-reduced-motion:reduce){.neuf{animation:none!important}}
+
+/* v26 : boîte unique des demandes */
+.inb{margin-bottom:14px}.inbf{display:flex;flex-wrap:wrap;gap:8px 14px;margin:10px 0}
+.inbf .seg{flex-wrap:wrap}.inbf .seg button b{opacity:.65;font-weight:600}.inbf .seg button.on b{opacity:1}
+.inb td{vertical-align:middle}.inb tr.on td{background:var(--or-l)}.inb .iba{white-space:nowrap;text-align:right}
+.srcp{display:inline-block;border-radius:12px;padding:3px 9px;font-size:12.5px;font-weight:700;white-space:nowrap}
+.srcp.s-wa{background:#e3f4e8;color:#1d6b35}.srcp.s-mail{background:#fff4d6;color:#7a5200}.srcp.s-app{background:#e3f0fa;color:#1a5f8c}
+#chif{scroll-margin-top:100px}#wa-paste{scroll-margin-top:70px}.inbt{margin:4px 0}
+@media (max-width:760px){.inbf .seg{display:grid;grid-template-columns:1fr 1fr;width:100%}.inbf .seg button{padding:10px 6px}}
